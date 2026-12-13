@@ -101,32 +101,34 @@ export default function BookCard({ book, onMilestone, onRemove, onEdit, onStampe
           onStamped={onStamped}
           onUndoWindowEnd={onUndoWindowEnd}
         />
-        {onRemove && (
-          <button
-            onClick={() => {
-              // 읽은 책을 지우면 그 책으로 받은 책별도 회수되므로 한 번 더 물어봐요.
-              if (
-                book.status === 'read' &&
-                !window.confirm(
-                  `'${book.title}'을(를) 지울까요?\n\n읽은 책을 지우면 이 책으로 받은 책별도 다시 빠져요.`
-                )
-              ) {
-                return;
-              }
-              onRemove(book.id);
-            }}
-            className="text-[10px] text-gray-300 hover:text-red-400 transition-colors"
-          >
-            삭제
-          </button>
-        )}
-        {onEdit && (
-          <button
-            onClick={() => onEdit(book)}
-            className="text-[10px] text-purple-400 transition-colors hover:text-purple-600"
-          >
-            수정
-          </button>
+        {(onRemove || onEdit) && (
+          // 도장 바로 밑에 붙어 있으면 잘못 누르기 쉬워서, 한 줄로 띄워 놓고 누르는 자리를 넓혔어요.
+          <div className="mt-1 flex items-center gap-1">
+            {onRemove && (
+              <button
+                type="button"
+                onClick={() => {
+                  const message = book.status === 'read'
+                    ? `'${book.title}'을(를) 지울까요?\n\n읽은 책을 지우면 이 책으로 받은 책별도 다시 빠져요.`
+                    : `'${book.title}'을(를) 책장에서 지울까요?`;
+                  if (!window.confirm(message)) return;
+                  onRemove(book.id);
+                }}
+                className="rounded-lg px-2 py-1 text-[11px] text-gray-400 transition-colors hover:bg-red-50 hover:text-red-400"
+              >
+                삭제
+              </button>
+            )}
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(book)}
+                className="rounded-lg px-2 py-1 text-[11px] text-purple-400 transition-colors hover:bg-purple-50 hover:text-purple-600"
+              >
+                수정
+              </button>
+            )}
+          </div>
         )}
       </div>
     </motion.div>

@@ -375,7 +375,13 @@ export default function WorldPage() {
       : getWorldItems(selectedWorld.id);
 
     if (filter === 'owned') {
-      return areaItems.filter((item) => ownedItemIds.includes(item.id));
+      const ownedItems = areaItems.filter((item) => ownedItemIds.includes(item.id));
+      // 기본 곰돌이는 어느 세계에서든 보유 목록에 보여서, 옷을 벗고 싶을 때 바로 찾을 수 있게 해요.
+      const basicOutfit = getGameItem('outfit-basic');
+      if (view === 'world' && basicOutfit && !ownedItems.some((item) => item.id === basicOutfit.id)) {
+        return [basicOutfit, ...ownedItems];
+      }
+      return ownedItems;
     }
     return areaItems.filter(
       (item) => item.source !== 'starter' && !ownedItemIds.includes(item.id)
@@ -539,7 +545,7 @@ export default function WorldPage() {
         </div>
         {bookStarDebt > 0 && (
           <p className="mt-2 rounded-xl bg-white/20 px-3 py-2 text-[10px] font-bold">
-            도장 취소로 회수할 {bookStarDebt}책별은 다음 보상에서 자동 정산돼요.
+            지운 책이나 취소한 도장 때문에 {bookStarDebt}책별을 갚아야 해요. 다음에 책을 읽으면 먼저 갚아져요.
           </p>
         )}
       </header>
@@ -705,8 +711,9 @@ export default function WorldPage() {
           {view === 'world' && sceneWorldItems.map(renderWorldItem)}
 
           <motion.div
-            animate={{ y: [0, -4, 0] }}
-            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+            // 배치 편집 중에는 곰돌이를 멈춰서 머리 위 장식을 정확히 잡을 수 있게 해요.
+            animate={layoutEditMode ? { y: 0 } : { y: [0, -4, 0] }}
+            transition={layoutEditMode ? { duration: 0.2 } : { duration: 3, repeat: Infinity, ease: 'easeInOut' }}
             className={`game-bear-wrap ${view === 'rabbit' ? 'game-bear-with-rabbit' : ''}`}
           >
             {view === 'world' && bearLayerItems

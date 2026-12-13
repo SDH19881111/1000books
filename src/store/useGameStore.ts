@@ -23,6 +23,8 @@ export const GAME_STORAGE_VERSION = 6;
 
 export interface RewardableBook {
   id: string;
+  /** 같은 책을 지웠다가 다시 넣었는지 알아보는 열쇠(제목·지은이). */
+  bookKey?: string;
   isProse: boolean;
   isEnglish: boolean;
   stampedAt?: string;
@@ -30,6 +32,7 @@ export interface RewardableBook {
 
 export interface BookRewardRecord {
   bookRewardedAt: string;
+  bookKey?: string;
   bookStarActive: boolean;
   bookStarsGranted?: number;
   bookStarRevokedAt?: string;
@@ -141,6 +144,25 @@ function getCreditedCount(
   return Object.values(ledger).filter((record) => Boolean(record[field])).length;
 }
 
+/** 제목·지은이로 같은 책인지 알아보는 열쇠를 만들어요. 띄어쓰기와 대소문자는 무시해요. */
+export function makeBookKey(title: string, author = '') {
+  const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, '');
+  return `${normalize(title)}|${normalize(author)}`;
+}
+
+/** 지웠다가 다시 넣은 같은 책이 이미 하트 계산에 들어갔는지 확인해요. */
+function isCreditedUnderOtherId(
+  ledger: Record<string, BookRewardRecord>,
+  bookId: string,
+  bookKey: string | undefined,
+  field: 'proseCreditedAt' | 'englishCreditedAt'
+) {
+  if (!bookKey) return false;
+  return Object.entries(ledger).some(
+    ([id, record]) => id !== bookId && record.bookKey === bookKey && Boolean(record[field])
+  );
+}
+
 function creditBookStars(state: RewardLedgerState, amount: number) {
   const debtPaid = Math.min(state.bookStarDebt, amount);
   return {
@@ -190,13 +212,20 @@ export function calculateBookRewardUpdate(
         bookStarActive: true,
         bookStarsGranted,
       };
+  if (book.bookKey) nextRecord.bookKey = book.bookKey;
+  const proseAlreadyCounted = isCreditedUnderOtherId(
+    state.bookRewardLedger, book.id, book.bookKey, 'proseCreditedAt'
+  );
+  const englishAlreadyCounted = isCreditedUnderOtherId(
+    state.bookRewardLedger, book.id, book.bookKey, 'englishCreditedAt'
+  );
 
   let heartsGranted = 0;
   let proseCredited = false;
   let englishCredited = false;
   const claimedHeartMilestones = [...state.claimedHeartMilestones];
 
-  if (book.isProse && !nextRecord.proseCreditedAt) {
+  if (book.isProse && !nextRecord.proseCreditedAt && !proseAlreadyCounted) {
     const nextCount = getCreditedCount(state.bookRewardLedger, 'proseCreditedAt') + 1;
     nextRecord.proseCreditedAt = now;
     proseCredited = true;
@@ -211,7 +240,7 @@ export function calculateBookRewardUpdate(
     }
   }
 
-  if (book.isEnglish && !nextRecord.englishCreditedAt) {
+  if (book.isEnglish && !nextRecord.englishCreditedAt && !englishAlreadyCounted) {
     const nextCount = getCreditedCount(state.bookRewardLedger, 'englishCreditedAt') + 1;
     nextRecord.englishCreditedAt = now;
     englishCredited = true;
@@ -226,7 +255,9 @@ export function calculateBookRewardUpdate(
     }
   }
 
-  if (!shouldGrantBookStars && !proseCredited && !englishCredited) {
+  // 예전 기록에도 책 열쇠를 채워 둬야 지웠다 다시 넣은 책을 알아볼 수 있어요.
+  const needsBookKey = Boolean(book.bookKey && existingRecord?.bookKey !== book.bookKey);
+  if (!shouldGrantBookStars && !proseCredited && !englishCredited && !needsBookKey) {
     return { state, result: EMPTY_REWARD_RESULT };
   }
 

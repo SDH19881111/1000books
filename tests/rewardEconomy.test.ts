@@ -152,3 +152,37 @@ test('manual adjustments cannot make a balance negative and are audited', () => 
   assert.equal(useGameStore.getState().currencyAdjustments.length, 2);
   assert.equal(useGameStore.getState().currencyAdjustments[1].balanceAfter, 1);
 });
+
+test('a deleted and re-added prose book does not earn its heart again', () => {
+  const settings = normalizeRewardSettings({
+    ...DEFAULT_REWARD_SETTINGS,
+    proseBooksPerHeart: 1,
+    proseHeartsPerReward: 1,
+  });
+  const key = 'prose-book|writer';
+  const first = calculateBookRewardUpdate(
+    emptyLedger(),
+    { id: 'old-id', bookKey: key, isProse: true, isEnglish: false },
+    '2026-01-01T00:00:00.000Z',
+    settings
+  );
+  assert.equal(first.state.hearts, 1);
+
+  const deleted = calculateBookRewardRevocation(first.state, 'old-id', '2026-01-02T00:00:00.000Z');
+  const readded = calculateBookRewardUpdate(
+    deleted.state,
+    { id: 'new-id', bookKey: key, isProse: true, isEnglish: false },
+    '2026-01-03T00:00:00.000Z',
+    settings
+  );
+  assert.equal(readded.state.hearts, 1, '같은 책을 다시 넣어도 하트는 다시 주지 않아요');
+  assert.equal(readded.result.bookStarsGranted, settings.bookStarsPerBook, '책별은 다시 받아요');
+
+  const otherBook = calculateBookRewardUpdate(
+    readded.state,
+    { id: 'other', bookKey: 'another|writer', isProse: true, isEnglish: false },
+    '2026-01-04T00:00:00.000Z',
+    settings
+  );
+  assert.equal(otherBook.state.hearts, 2);
+});
