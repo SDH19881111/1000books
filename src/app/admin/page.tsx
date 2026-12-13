@@ -166,7 +166,17 @@ function AdminDashboard({
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.9 }}
-                      onClick={() => removeBook(book.id)}
+                      onClick={() => {
+                        if (
+                          book.status === 'read' &&
+                          !window.confirm(
+                            `'${book.title}'을(를) 지울까요?\n\n읽은 책을 지우면 이 책으로 받은 책별도 회수돼요. 이미 쓴 책별이면 다음 보상에서 차감돼요.`
+                          )
+                        ) {
+                          return;
+                        }
+                        removeBook(book.id);
+                      }}
                       className="rounded-lg bg-red-100 px-2 py-1 text-xs font-bold text-red-500 hover:bg-red-200"
                     >
                       🗑 삭제

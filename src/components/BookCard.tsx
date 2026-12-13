@@ -99,7 +99,18 @@ export default function BookCard({ book, onMilestone, onRemove, onEdit }: BookCa
         />
         {onRemove && (
           <button
-            onClick={() => onRemove(book.id)}
+            onClick={() => {
+              // 읽은 책을 지우면 그 책으로 받은 책별도 회수되므로 한 번 더 물어봐요.
+              if (
+                book.status === 'read' &&
+                !window.confirm(
+                  `'${book.title}'을(를) 지울까요?\n\n읽은 책을 지우면 이 책으로 받은 책별도 다시 빠져요.`
+                )
+              ) {
+                return;
+              }
+              onRemove(book.id);
+            }}
             className="text-[10px] text-gray-300 hover:text-red-400 transition-colors"
           >
             삭제

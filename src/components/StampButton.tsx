@@ -17,14 +17,21 @@ export default function StampButton({ bookId, isRead, onMilestone }: StampButton
   const [confettiTrigger, setConfettiTrigger] = useState(false);
   const [showUndo, setShowUndo] = useState(false);
   const [undoTimer, setUndoTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const [starGain, setStarGain] = useState({ gained: 0, debtPaid: 0 });
 
   const stampBook = useBookStore((s) => s.stampBook);
   const unstampBook = useBookStore((s) => s.unstampBook);
   const lastPraiseMessage = useBookStore((s) => s.lastPraiseMessage);
-  const bookStarsPerBook = useGameStore((s) => s.rewardSettings.bookStarsPerBook);
 
   const handleStamp = useCallback(() => {
     if (isRead) return;
+
+    // 팝업에는 실제로 늘어날 책별을 보여줘요. 도장 취소·책 삭제로 생긴 빚이 있으면 먼저 갚아요.
+    const game = useGameStore.getState();
+    const granted = game.bookRewardLedger[bookId]?.bookStarsGranted ??
+      game.rewardSettings.bookStarsPerBook;
+    const debtPaid = Math.min(game.bookStarDebt, granted);
+    setStarGain({ gained: granted - debtPaid, debtPaid });
 
     const result = stampBook(bookId);
     setShowPraise(true);
@@ -103,8 +110,13 @@ export default function StampButton({ bookId, isRead, onMilestone }: StampButton
           >
             <span className="block">{lastPraiseMessage}</span>
             <span className="block text-center text-xs text-amber-500">
-              ★ +{bookStarsPerBook}책별
+              ★ +{starGain.gained}책별
             </span>
+            {starGain.debtPaid > 0 && (
+              <span className="block text-center text-[10px] text-gray-400">
+                지운 책의 {starGain.debtPaid}책별을 먼저 갚았어요
+              </span>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

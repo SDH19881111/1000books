@@ -19,7 +19,7 @@ import {
 } from '@/lib/gameCatalog';
 
 export const GAME_STORAGE_KEY = '1000books-game-storage';
-export const GAME_STORAGE_VERSION = 5;
+export const GAME_STORAGE_VERSION = 6;
 
 export interface RewardableBook {
   id: string;
@@ -109,6 +109,8 @@ interface GameStore extends RewardLedgerState {
   equippedBearItems: string[];
   equippedRabbitItems: string[];
   itemTransforms: Record<string, ItemTransform>;
+  // 독서 보상·행운 발견으로 자동으로 받았지만 아직 아이가 확인하지 않은 아이템
+  unseenItemIds: string[];
 
   syncReadingProgress: (books: RewardableBook[]) => void;
   updateRewardSettings: (settings: RewardSettings) => void;
@@ -121,6 +123,7 @@ interface GameStore extends RewardLedgerState {
   purchaseItem: (itemId: string, readCount: number) => PurchaseResult;
   toggleEquippedItem: (itemId: string) => void;
   setItemTransform: (itemId: string, transform: ItemTransform) => void;
+  markItemsSeen: () => void;
 }
 
 const EMPTY_REWARD_RESULT: BookRewardResult = {
@@ -374,6 +377,73 @@ function normalizeCurrencyAdjustments(value: unknown): CurrencyAdjustment[] {
     .slice(-100);
 }
 
+interface EquipmentState {
+  equippedBearItems: string[];
+  equippedRabbitItems: string[];
+}
+
+function isBearOutfit(itemId: string) {
+  const item = getGameItem(itemId);
+  return item?.area === 'character' && item.slot === 'outfit';
+}
+
+/**
+ * 아이템을 착용(또는 토글)한 뒤의 착용 목록을 계산합니다.
+ * - 토끼 장식은 같은 위치(slot)끼리 한 개만 유지합니다.
+ * - 곰 의상은 그림이 있든 없든 한 번에 한 벌만 입습니다.
+ */
+export function calculateEquipment(
+  state: EquipmentState,
+  itemId: string,
+  mode: 'toggle' | 'equip' = 'toggle'
+): EquipmentState {
+  const unchanged = {
+    equippedBearItems: state.equippedBearItems,
+    equippedRabbitItems: state.equippedRabbitItems,
+  };
+  const item = getGameItem(itemId);
+  if (!item || item.id === 'rabbit-pet') return unchanged;
+
+  const isRabbitItem = item.area === 'rabbit';
+  const equippedItems = isRabbitItem ? state.equippedRabbitItems : state.equippedBearItems;
+  const isEquipped = equippedItems.includes(itemId);
+  if (isEquipped && mode === 'equip') return unchanged;
+
+  const replacementIds = isRabbitItem
+    ? GAME_ITEMS
+        .filter(
+          (candidate) =>
+            candidate.area === 'rabbit' &&
+            candidate.slot === item.slot &&
+            candidate.id !== 'rabbit-pet'
+        )
+        .map((candidate) => candidate.id)
+    : isBearOutfit(item.id)
+      ? GAME_ITEMS.filter((candidate) => isBearOutfit(candidate.id)).map((candidate) => candidate.id)
+      : [];
+
+  let nextEquipped = isEquipped
+    ? equippedItems.filter((id) => id !== itemId)
+    : [...equippedItems.filter((id) => !replacementIds.includes(id)), itemId];
+
+  // 의상을 벗으면 기본 곰돌이로 돌아갑니다.
+  if (!isRabbitItem && isBearOutfit(item.id) && !nextEquipped.some(isBearOutfit)) {
+    nextEquipped = [...nextEquipped, 'outfit-basic'];
+  }
+
+  return isRabbitItem
+    ? { ...unchanged, equippedRabbitItems: nextEquipped }
+    : { ...unchanged, equippedBearItems: nextEquipped };
+}
+
+function normalizeEquippedBearItems(value: unknown) {
+  const items = Array.from(new Set(normalizeStringArray(value, ['outfit-basic'])))
+    .filter((itemId) => Boolean(getGameItem(itemId)));
+  const outfits = items.filter(isBearOutfit);
+  const keptOutfit = outfits[outfits.length - 1] ?? 'outfit-basic';
+  return [...items.filter((itemId) => !isBearOutfit(itemId)), keptOutfit];
+}
+
 export function migratePersistedGameState(persistedState: unknown) {
   const state = (persistedState ?? {}) as Partial<GameStore>;
   const rawLedger = state.bookRewardLedger ?? {};
@@ -424,9 +494,10 @@ export function migratePersistedGameState(persistedState: unknown) {
     claimedBookStarRewards,
     rabbitAdopted: state.rabbitAdopted ?? false,
     ownedItemIds,
-    equippedBearItems: normalizeStringArray(state.equippedBearItems, ['outfit-basic']),
+    equippedBearItems: normalizeEquippedBearItems(state.equippedBearItems),
     equippedRabbitItems: normalizeEquippedRabbitItems(state.equippedRabbitItems),
     itemTransforms: normalizeItemTransforms(state.itemTransforms),
+    unseenItemIds: normalizeStringArray(state.unseenItemIds),
   } as GameStore;
 }
 
@@ -447,6 +518,7 @@ export const useGameStore = create<GameStore>()(
       equippedBearItems: ['outfit-basic'],
       equippedRabbitItems: [],
       itemTransforms: {},
+      unseenItemIds: [],
 
       syncReadingProgress: (books) => {
         const currentState = get();
@@ -534,10 +606,16 @@ export const useGameStore = create<GameStore>()(
           )
           .map((item) => item.id);
         ownedItemIds = Array.from(new Set([...ownedItemIds, ...automaticRewardIds]));
+        const newlyReceivedIds = ownedItemIds.filter(
+          (itemId) => !currentState.ownedItemIds.includes(itemId)
+        );
 
         set({
           ...rewardState,
           ownedItemIds,
+          unseenItemIds: newlyReceivedIds.length > 0
+            ? Array.from(new Set([...currentState.unseenItemIds, ...newlyReceivedIds]))
+            : currentState.unseenItemIds,
         });
       },
 
@@ -593,63 +671,34 @@ export const useGameStore = create<GameStore>()(
           set({
             bookStars: state.bookStars - item.price,
             ownedItemIds: [...state.ownedItemIds, itemId],
+            // 산 아이템은 바로 착용해서 장면에서 보이게 합니다.
+            ...calculateEquipment(state, itemId, 'equip'),
           });
           return 'purchased';
         }
 
         if (state.hearts < item.price) return 'insufficient-hearts';
+        const adoptedState = {
+          ...state,
+          rabbitAdopted: item.id === 'rabbit-pet' ? true : state.rabbitAdopted,
+        };
         set({
           hearts: state.hearts - item.price,
-          rabbitAdopted: item.id === 'rabbit-pet' ? true : state.rabbitAdopted,
+          rabbitAdopted: adoptedState.rabbitAdopted,
           ownedItemIds: [...state.ownedItemIds, itemId],
+          ...calculateEquipment(adoptedState, itemId, 'equip'),
         });
         return 'purchased';
       },
 
       toggleEquippedItem: (itemId) => {
         const state = get();
-        const item = getGameItem(itemId);
-        if (!item || !state.ownedItemIds.includes(itemId)) return;
-        if (item.area === 'rabbit' && item.id === 'rabbit-pet') return;
-
-        const isRabbitItem = item.area === 'rabbit';
-        const equippedItems = isRabbitItem
-          ? state.equippedRabbitItems
-          : state.equippedBearItems;
-        const isEquipped = equippedItems.includes(itemId);
-        // 토끼 장식은 같은 위치의 아이템끼리 겹치지 않게 한 개만 유지합니다.
-        // 곰 몸체 이미지를 통째로 바꾸는 전신 의상도 실제 렌더링 구조상 한 벌씩 유지합니다.
-        const replacementIds = isRabbitItem
-          ? GAME_ITEMS
-              .filter(
-                (candidate) =>
-                  candidate.area === 'rabbit' &&
-                  candidate.slot === item.slot &&
-                  candidate.id !== 'rabbit-pet'
-              )
-              .map((candidate) => candidate.id)
-          : item.area === 'character' && item.slot === 'outfit' && item.art
-            ? GAME_ITEMS
-                .filter(
-                  (candidate) =>
-                    candidate.area === 'character' &&
-                    candidate.slot === 'outfit' &&
-                    Boolean(candidate.art)
-                )
-                .map((candidate) => candidate.id)
-            : [];
-        const nextEquipped = isEquipped
-          ? equippedItems.filter((id) => id !== itemId)
-          : [
-              ...equippedItems.filter((id) => !replacementIds.includes(id)),
-              itemId,
-            ];
-
-        if (isRabbitItem) {
-          set({ equippedRabbitItems: nextEquipped });
-        } else {
-          set({ equippedBearItems: nextEquipped });
-        }
+        if (!state.ownedItemIds.includes(itemId)) return;
+        const next = calculateEquipment(state, itemId, 'toggle');
+        set({
+          equippedBearItems: next.equippedBearItems,
+          equippedRabbitItems: next.equippedRabbitItems,
+        });
       },
 
       setItemTransform: (itemId, transform) => {
@@ -659,6 +708,11 @@ export const useGameStore = create<GameStore>()(
             [itemId]: normalizeItemTransform(transform),
           },
         }));
+      },
+
+      markItemsSeen: () => {
+        if (get().unseenItemIds.length === 0) return;
+        set({ unseenItemIds: [] });
       },
     }),
     {

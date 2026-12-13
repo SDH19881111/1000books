@@ -80,6 +80,44 @@ const SPECIAL_SCENE_ITEM_CLASSES: Record<string, string> = {
 
 const BEAR_LAYER_ITEM_IDS = new Set(['backpack-mint', 'hat-crown', 'face-glasses']);
 
+// 기본 자리가 장면 오른쪽인 칸입니다. 같은 칸 아이템이 겹치지 않게 왼쪽으로 비켜 놓습니다.
+const RIGHT_SIDE_SLOTS = new Set(['lamp', 'swing', 'back', 'outfit']);
+const CENTER_SLOTS = new Set(['hat', 'face']);
+const DEFAULT_SPREAD_STEP = 0.16;
+
+function isBearOutfitItem(item: GameItem) {
+  return item.area === 'character' && item.slot === 'outfit';
+}
+
+function getSceneItemClassName(item: GameItem) {
+  return SPECIAL_SCENE_ITEM_CLASSES[item.id] ??
+    `game-generic-item game-generic-${item.area} game-generic-${item.slot}`;
+}
+
+/** 같은 기본 자리에 놓이는 아이템들을 처음부터 조금씩 비켜 놓은 위치를 계산합니다. */
+function buildDefaultTransforms(items: GameItem[]) {
+  const groupCounts: Record<string, number> = {};
+  return Object.fromEntries(
+    items.map((item) => {
+      const groupKey = getSceneItemClassName(item);
+      const index = groupCounts[groupKey] ?? 0;
+      groupCounts[groupKey] = index + 1;
+      if (index === 0) return [item.id, DEFAULT_ITEM_TRANSFORM];
+
+      let direction = RIGHT_SIDE_SLOTS.has(item.slot) ? -1 : 1;
+      let distance = index;
+      if (CENTER_SLOTS.has(item.slot)) {
+        direction = index % 2 === 1 ? 1 : -1;
+        distance = Math.ceil(index / 2);
+      }
+      return [
+        item.id,
+        { ...DEFAULT_ITEM_TRANSFORM, x: direction * distance * DEFAULT_SPREAD_STEP },
+      ];
+    })
+  ) as Record<string, ItemTransform>;
+}
+
 const EXTRA_CROPPED_WORLD_SPRITES = new Set([
   'world-cozy-room-8', // 책 읽는 새 친구
   'world-cozy-room-10', // 책방 고양이
@@ -262,12 +300,13 @@ export default function WorldPage() {
   const bookStarDebt = useGameStore((state) => state.bookStarDebt);
   const hearts = useGameStore((state) => state.hearts);
   const bookStarsPerBook = useGameStore((state) => state.rewardSettings.bookStarsPerBook);
-  const ledger = useGameStore((state) => state.bookRewardLedger);
   const rabbitAdopted = useGameStore((state) => state.rabbitAdopted);
   const ownedItemIds = useGameStore((state) => state.ownedItemIds);
   const equippedBearItems = useGameStore((state) => state.equippedBearItems);
   const equippedRabbitItems = useGameStore((state) => state.equippedRabbitItems);
   const itemTransforms = useGameStore((state) => state.itemTransforms);
+  const unseenItemIds = useGameStore((state) => state.unseenItemIds);
+  const markItemsSeen = useGameStore((state) => state.markItemsSeen);
   const purchaseItem = useGameStore((state) => state.purchaseItem);
   const toggleEquippedItem = useGameStore((state) => state.toggleEquippedItem);
   const setItemTransform = useGameStore((state) => state.setItemTransform);
@@ -295,16 +334,21 @@ export default function WorldPage() {
   const selectedLayoutItem = selectedLayoutItemId
     ? getGameItem(selectedLayoutItemId)
     : undefined;
-  const proseCount = Object.values(ledger).filter((record) => record.proseCreditedAt).length;
-  const englishCount = Object.values(ledger).filter((record) => record.englishCreditedAt).length;
+  // 지금 읽음 상태인 책만 셉니다. (지웠거나 도장을 취소한 책은 빼요.)
+  const proseCount = books.filter((book) => book.status === 'read' && book.isProse).length;
+  const englishCount = books.filter((book) => book.status === 'read' && book.isEnglish).length;
 
+  // 입은 옷은 어느 세계에서든 똑같이 보여요.
   const outfit = GAME_ITEMS.find(
     (item) =>
-      item.art &&
-      item.slot === 'outfit' &&
-      item.worldId === selectedWorld.id &&
-      equippedBearItems.includes(item.id)
+      isBearOutfitItem(item) &&
+      equippedBearItems.includes(item.id) &&
+      ownedItemIds.includes(item.id)
   ) ?? GAME_ITEMS[0];
+  const bearBodyArt = outfit.art ?? 'outfit-basic';
+  const unseenItems = unseenItemIds
+    .map((itemId) => getGameItem(itemId))
+    .filter((item): item is GameItem => Boolean(item));
 
   const visibleItems = useMemo(() => {
     const areaItems = view === 'rabbit'
@@ -328,18 +372,24 @@ export default function WorldPage() {
     ownedItemIds.includes(item.id)
   ).length;
 
-  const equippedWorldItems = getWorldItems(selectedWorld.id).filter(
+  // 곰돌이가 몸에 거는 장식(모자·안경·가방)은 어느 세계에서든 보이고,
+  // 방·마당 장식은 그 아이템이 속한 세계에서만 보여요.
+  const equippedWorldItems = GAME_ITEMS.filter(
     (item) =>
-      item.id !== outfit.id &&
-      item.id !== 'outfit-basic' &&
+      item.area !== 'rabbit' &&
+      !isBearOutfitItem(item) &&
       equippedBearItems.includes(item.id) &&
-      ownedItemIds.includes(item.id)
+      ownedItemIds.includes(item.id) &&
+      (item.area === 'character' || item.worldId === selectedWorld.id)
   );
   const bearLayerItems = equippedWorldItems.filter((item) => BEAR_LAYER_ITEM_IDS.has(item.id));
   const sceneWorldItems = equippedWorldItems.filter((item) => !BEAR_LAYER_ITEM_IDS.has(item.id));
+  const defaultTransforms = buildDefaultTransforms(sceneWorldItems);
 
+  const getDefaultTransform = (itemId: string) =>
+    defaultTransforms[itemId] ?? DEFAULT_ITEM_TRANSFORM;
   const getSavedTransform = (itemId: string) =>
-    itemTransforms[itemId] ?? DEFAULT_ITEM_TRANSFORM;
+    itemTransforms[itemId] ?? getDefaultTransform(itemId);
 
   const handleViewChange = (nextView: WorldView) => {
     setView(nextView);
@@ -364,7 +414,7 @@ export default function WorldPage() {
 
   const resetSelectedItemTransform = () => {
     if (!selectedLayoutItemId) return;
-    setItemTransform(selectedLayoutItemId, { ...DEFAULT_ITEM_TRANSFORM });
+    setItemTransform(selectedLayoutItemId, { ...getDefaultTransform(selectedLayoutItemId) });
     setMessage(`${selectedLayoutItem?.name ?? '아이템'} 위치를 처음 상태로 돌렸어요.`);
   };
 
@@ -396,9 +446,11 @@ export default function WorldPage() {
 
       const result = purchaseItem(item.id, readCount);
       if (result === 'purchased' || result === 'owned') {
+        // 산 아이템은 바로 착용되므로 보유 목록으로 넘어가서 '사용 중'을 보여줘요.
+        setFilter('owned');
         setMessage(item.id === 'rabbit-pet'
           ? '🐰 토끼 친구가 가족이 되었어요!'
-          : `🎁 ${item.name}을(를) 얻었어요!`);
+          : `🎁 ${item.name}을(를) 사서 바로 사용했어요!`);
       } else {
         setMessage(purchaseFailureMessage(result, item, bookStarsPerBook));
       }
@@ -410,11 +462,22 @@ export default function WorldPage() {
       return;
     }
 
-    toggleEquippedItem(item.id);
-    if (selectedLayoutItemId === item.id) setSelectedLayoutItemId(null);
     const isEquipped = item.area === 'rabbit'
       ? equippedRabbitItems.includes(item.id)
       : equippedBearItems.includes(item.id);
+    if (item.id === 'outfit-basic' && isEquipped) {
+      setMessage('🐻 기본 곰돌이를 입고 있어요. 다른 옷을 누르면 갈아입어요.');
+      return;
+    }
+
+    toggleEquippedItem(item.id);
+    if (selectedLayoutItemId === item.id) setSelectedLayoutItemId(null);
+    if (isBearOutfitItem(item)) {
+      setMessage(isEquipped
+        ? '🐻 기본 곰돌이로 갈아입었어요.'
+        : `${item.name}(으)로 갈아입었어요!`);
+      return;
+    }
     setMessage(isEquipped ? `${item.name}을(를) 벗었어요.` : `${item.name}을(를) 사용했어요!`);
   };
 
@@ -434,11 +497,8 @@ export default function WorldPage() {
     />
   );
 
-  const renderWorldItem = (item: GameItem) => {
-    const className = SPECIAL_SCENE_ITEM_CLASSES[item.id] ??
-      `game-generic-item game-generic-${item.area} game-generic-${item.slot}`;
-    return renderAdjustableSprite(item.id, item.art ?? item.iconArt, className);
-  };
+  const renderWorldItem = (item: GameItem) =>
+    renderAdjustableSprite(item.id, item.art ?? item.iconArt, getSceneItemClassName(item));
 
   return (
     <div className="min-h-screen pb-28">
@@ -633,7 +693,11 @@ export default function WorldPage() {
             {view === 'world' && bearLayerItems
               .filter((item) => item.slot === 'back')
               .map(renderWorldItem)}
-            <Sprite art={outfit.art} className="game-bear" label={outfit.name} />
+            <Sprite art={bearBodyArt} className="game-bear" label={outfit.name} />
+            {!outfit.art && (
+              // 아직 전신 그림이 없는 옷은 곰돌이 가슴에 옷 배지로 보여줘요.
+              <Sprite art={outfit.iconArt} className="game-bear-outfit-badge" label={`${outfit.name} 착용 중`} />
+            )}
             {view === 'world' && bearLayerItems
               .filter((item) => item.slot !== 'back')
               .map(renderWorldItem)}
@@ -667,6 +731,32 @@ export default function WorldPage() {
             </motion.div>
           )}
         </section>
+
+        {unseenItems.length > 0 && (
+          <section
+            aria-label="새로 받은 아이템"
+            className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2.5 shadow-sm"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <strong className="block text-xs text-amber-700">🎁 책을 읽어서 새 아이템을 받았어요!</strong>
+                <p className="mt-1 text-[11px] font-bold text-amber-600">
+                  {unseenItems
+                    .map((item) => `${getItemWorld(item).emoji} ${item.name}`)
+                    .join(' · ')}
+                </p>
+                <p className="mt-1 text-[10px] text-amber-500">각 세계의 &apos;보유&apos;에서 눌러서 꾸며 보세요.</p>
+              </div>
+              <button
+                type="button"
+                onClick={markItemsSeen}
+                className="whitespace-nowrap rounded-xl bg-amber-400 px-2.5 py-1.5 text-[10px] font-black text-white"
+              >
+                확인했어요
+              </button>
+            </div>
+          </section>
+        )}
 
         <p role="status" className="rounded-2xl bg-white/80 px-3 py-2 text-center text-xs font-bold text-purple-600 shadow-sm">
           {message}
@@ -727,6 +817,9 @@ export default function WorldPage() {
                     }`}
                   >
                     {itemLocked && <span className="absolute right-2 top-2 text-xs">🔒</span>}
+                    {owned && unseenItemIds.includes(item.id) && (
+                      <span className="absolute right-2 top-2 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-white">NEW</span>
+                    )}
                     <Sprite art={item.iconArt ?? item.art} label={item.name} className="game-item-icon" />
                     <span className="min-w-0 flex-1">
                       <strong className="block text-xs text-gray-700">{item.name}</strong>
