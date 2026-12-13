@@ -78,20 +78,39 @@ const SPECIAL_SCENE_ITEM_CLASSES: Record<string, string> = {
   'face-glasses': 'game-bear-glasses',
 };
 
-const BEAR_LAYER_ITEM_IDS = new Set(['backpack-mint', 'hat-crown', 'face-glasses']);
+/** 모자·안경·가방처럼 곰돌이 몸에 붙는 장식은 곰돌이 그림 안에 그려서 곰돌이를 따라다니게 해요. */
+function isBearLayerItem(item: GameItem) {
+  return item.area === 'character' && item.slot !== 'outfit';
+}
 
 // 기본 자리가 장면 오른쪽인 칸입니다. 같은 칸 아이템이 겹치지 않게 왼쪽으로 비켜 놓습니다.
 const RIGHT_SIDE_SLOTS = new Set(['lamp', 'swing', 'back', 'outfit']);
 const CENTER_SLOTS = new Set(['hat', 'face']);
 const DEFAULT_SPREAD_STEP = 0.16;
 
+/** 받침에 맞춰 '을/를', '으로/로'를 붙여요. 아이가 읽는 문장이라 '을(를)'보다 자연스럽게 보여줘요. */
+function withObjectParticle(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}을(를)`;
+  return `${word}${code % 28 === 0 ? '를' : '을'}`;
+}
+
+function withDirectionParticle(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}(으)로`;
+  const jong = code % 28;
+  return `${word}${jong === 0 || jong === 8 ? '로' : '으로'}`;
+}
+
 function isBearOutfitItem(item: GameItem) {
   return item.area === 'character' && item.slot === 'outfit';
 }
 
 function getSceneItemClassName(item: GameItem) {
-  return SPECIAL_SCENE_ITEM_CLASSES[item.id] ??
-    `game-generic-item game-generic-${item.area} game-generic-${item.slot}`;
+  const special = SPECIAL_SCENE_ITEM_CLASSES[item.id];
+  if (special) return special;
+  if (isBearLayerItem(item)) return `game-bear-generic game-bear-generic-${item.slot}`;
+  return `game-generic-item game-generic-${item.area} game-generic-${item.slot}`;
 }
 
 /** 같은 기본 자리에 놓이는 아이템들을 처음부터 조금씩 비켜 놓은 위치를 계산합니다. */
@@ -382,9 +401,9 @@ export default function WorldPage() {
       ownedItemIds.includes(item.id) &&
       (item.area === 'character' || item.worldId === selectedWorld.id)
   );
-  const bearLayerItems = equippedWorldItems.filter((item) => BEAR_LAYER_ITEM_IDS.has(item.id));
-  const sceneWorldItems = equippedWorldItems.filter((item) => !BEAR_LAYER_ITEM_IDS.has(item.id));
-  const defaultTransforms = buildDefaultTransforms(sceneWorldItems);
+  const bearLayerItems = equippedWorldItems.filter(isBearLayerItem);
+  const sceneWorldItems = equippedWorldItems.filter((item) => !isBearLayerItem(item));
+  const defaultTransforms = buildDefaultTransforms(equippedWorldItems);
 
   const getDefaultTransform = (itemId: string) =>
     defaultTransforms[itemId] ?? DEFAULT_ITEM_TRANSFORM;
@@ -450,7 +469,7 @@ export default function WorldPage() {
         setFilter('owned');
         setMessage(item.id === 'rabbit-pet'
           ? '🐰 토끼 친구가 가족이 되었어요!'
-          : `🎁 ${item.name}을(를) 사서 바로 사용했어요!`);
+          : `🎁 ${withObjectParticle(item.name)} 사서 바로 사용했어요!`);
       } else {
         setMessage(purchaseFailureMessage(result, item, bookStarsPerBook));
       }
@@ -475,10 +494,10 @@ export default function WorldPage() {
     if (isBearOutfitItem(item)) {
       setMessage(isEquipped
         ? '🐻 기본 곰돌이로 갈아입었어요.'
-        : `${item.name}(으)로 갈아입었어요!`);
+        : `${withDirectionParticle(item.name)} 갈아입었어요!`);
       return;
     }
-    setMessage(isEquipped ? `${item.name}을(를) 벗었어요.` : `${item.name}을(를) 사용했어요!`);
+    setMessage(isEquipped ? `${withObjectParticle(item.name)} 벗었어요.` : `${withObjectParticle(item.name)} 사용했어요!`);
   };
 
   const renderAdjustableSprite = (itemId: string, art: string | undefined, className: string) => (
@@ -711,14 +730,14 @@ export default function WorldPage() {
             >
               {rabbitAdopted ? (
                 <>
-                  {equippedRabbitItems.includes('rabbit-backpack') && renderAdjustableSprite('rabbit-backpack', 'rabbit-backpack', 'game-rabbit-layer game-rabbit-back')}
-                  {equippedRabbitItems.includes('rabbit-mint-cape') && renderAdjustableSprite('rabbit-mint-cape', 'rabbit-mint-cape', 'game-rabbit-layer game-rabbit-back')}
+                  {equippedRabbitItems.includes('rabbit-backpack') && renderAdjustableSprite('rabbit-backpack', 'rabbit-backpack', 'game-rabbit-layer game-rabbit-back game-rabbit-slot-rabbit-back')}
+                  {equippedRabbitItems.includes('rabbit-mint-cape') && renderAdjustableSprite('rabbit-mint-cape', 'rabbit-mint-cape', 'game-rabbit-layer game-rabbit-back game-rabbit-cape')}
                   <Sprite art="rabbit-base" className="game-rabbit-base" label="곰돌이의 작은 토끼 친구" />
                   {equippedRabbitItems.map((itemId) => {
                     if (itemId === 'rabbit-backpack' || itemId === 'rabbit-mint-cape') return null;
                     const item = GAME_ITEMS.find((candidate) => candidate.id === itemId);
                     return item?.art
-                      ? renderAdjustableSprite(item.id, item.art, 'game-rabbit-layer')
+                      ? renderAdjustableSprite(item.id, item.art, `game-rabbit-layer game-rabbit-slot-${item.slot}`)
                       : null;
                   })}
                 </>

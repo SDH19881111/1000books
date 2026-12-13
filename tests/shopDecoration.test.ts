@@ -89,3 +89,15 @@ test('items received by reading are flagged as new until seen', () => {
   useGameStore.getState().syncReadingProgress(readBooks(25));
   assert.deepEqual(useGameStore.getState().unseenItemIds, [], '같은 책으로 다시 동기화해도 새로 생기지 않아요');
 });
+
+test('old scene positions of bear accessories are reset when they move onto the bear', () => {
+  const saved = {
+    'hat-reading-ribbon': { x: 0.2, y: 0.1, scale: 1.2 },
+    'hat-crown': { x: 0.05, y: 0, scale: 1 },
+    'room-rug': { x: -0.1, y: 0, scale: 1 },
+  };
+  const fromOld = migratePersistedGameState({ itemTransforms: saved }, 5);
+  assert.deepEqual(Object.keys(fromOld.itemTransforms).sort(), ['hat-crown', 'room-rug']);
+  const fromNew = migratePersistedGameState({ itemTransforms: saved }, 6);
+  assert.deepEqual(Object.keys(fromNew.itemTransforms).sort(), ['hat-crown', 'hat-reading-ribbon', 'room-rug']);
+});

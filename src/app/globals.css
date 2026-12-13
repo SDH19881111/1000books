@@ -365,6 +365,11 @@ body {
 .game-bear-backpack { position: absolute; right: -12px; top: 115px; z-index: 2; width: 86px; height: 86px; }
 .game-bear-crown { position: absolute; left: 50%; top: 5px; z-index: 5; width: 90px; height: 90px; margin-left: -45px; }
 .game-bear-glasses { position: absolute; left: 50%; top: 83px; z-index: 6; width: 75px; height: 75px; margin-left: -37.5px; }
+/* 그림이 따로 없는 곰돌이 장식(모자·얼굴·등)도 곰돌이 몸 위에 놓여요. */
+.game-bear-generic { position: absolute; z-index: 5; width: 72px; height: 72px; }
+.game-bear-generic-hat { left: 50%; top: 4px; margin-left: -36px; }
+.game-bear-generic-face { left: 50%; top: 72px; margin-left: -36px; z-index: 6; }
+.game-bear-generic-back { right: -14px; top: 118px; z-index: 2; }
 /* 전신 그림이 아직 없는 옷: 곰돌이 가슴에 옷 배지로 붙입니다. */
 .game-bear-outfit-badge {
   position: absolute;
@@ -394,6 +399,16 @@ body {
 .game-rabbit-back { z-index: 1; left: 10%; top: 8%; }
 .game-rabbit-base { z-index: 2; }
 .game-rabbit-layer { z-index: 4; }
+
+/* 토끼 장식 그림은 한 칸을 가득 채우므로, 부위별로 크기와 자리를 정해 토끼 얼굴을 가리지 않게 해요. */
+.game-rabbit-layer.game-rabbit-slot-rabbit-head { inset: auto; left: 32%; top: -12%; width: 52%; height: 52%; }
+.game-rabbit-layer.game-rabbit-slot-rabbit-face { inset: auto; left: 34%; top: 28%; width: 56%; height: 56%; }
+.game-rabbit-layer.game-rabbit-slot-rabbit-neck { inset: auto; left: 37%; top: 58%; width: 46%; height: 46%; }
+/* 책가방·망토는 토끼 몸 뒤에 놓여야 얼굴을 가리지 않아요. */
+.game-rabbit-layer.game-rabbit-back { z-index: 1; }
+.game-rabbit-layer.game-rabbit-cape { inset: auto; left: 8%; top: 36%; width: 84%; height: 66%; }
+.game-rabbit-layer.game-rabbit-slot-rabbit-back { inset: auto; left: 46%; top: 34%; width: 58%; height: 58%; }
+.game-rabbit-layer.game-rabbit-slot-rabbit-prop { inset: auto; left: 60%; top: 50%; width: 44%; height: 44%; }
 
 .game-rabbit-locked {
   position: absolute;

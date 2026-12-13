@@ -10,11 +10,13 @@ interface BookCardProps {
   onMilestone?: (milestone: number) => void;
   onRemove?: (id: string) => void;
   onEdit?: (book: Book) => void;
+  onStamped?: (bookId: string) => void;
+  onUndoWindowEnd?: (bookId: string) => void;
 }
 
 const DEFAULT_COVERS = ['📗', '📘', '📙', '📕', '📒', '📓'];
 
-export default function BookCard({ book, onMilestone, onRemove, onEdit }: BookCardProps) {
+export default function BookCard({ book, onMilestone, onRemove, onEdit, onStamped, onUndoWindowEnd }: BookCardProps) {
   const coverEmoji = DEFAULT_COVERS[Math.abs(book.id.charCodeAt(5) || 0) % DEFAULT_COVERS.length];
 
   return (
@@ -96,6 +98,8 @@ export default function BookCard({ book, onMilestone, onRemove, onEdit }: BookCa
           bookId={book.id}
           isRead={book.status === 'read'}
           onMilestone={onMilestone}
+          onStamped={onStamped}
+          onUndoWindowEnd={onUndoWindowEnd}
         />
         {onRemove && (
           <button

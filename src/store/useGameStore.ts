@@ -444,8 +444,24 @@ function normalizeEquippedBearItems(value: unknown) {
   return [...items.filter((itemId) => !isBearOutfit(itemId)), keptOutfit];
 }
 
-export function migratePersistedGameState(persistedState: unknown) {
+// v6부터 곰돌이 몸 장식은 곰돌이 그림 기준으로 놓여요. 예전에는 이 세 개만 곰돌이 기준이었어요.
+const BEAR_ANCHORED_BEFORE_V6 = new Set(['backpack-mint', 'hat-crown', 'face-glasses']);
+
+function dropOldBearAccessoryTransforms(transforms: Record<string, ItemTransform>) {
+  return Object.fromEntries(
+    Object.entries(transforms).filter(([itemId]) => {
+      const item = getGameItem(itemId);
+      const wasSceneAnchored = item?.area === 'character' &&
+        item.slot !== 'outfit' &&
+        !BEAR_ANCHORED_BEFORE_V6.has(itemId);
+      return !wasSceneAnchored;
+    })
+  );
+}
+
+export function migratePersistedGameState(persistedState: unknown, version = GAME_STORAGE_VERSION) {
   const state = (persistedState ?? {}) as Partial<GameStore>;
+  const itemTransforms = normalizeItemTransforms(state.itemTransforms);
   const rawLedger = state.bookRewardLedger ?? {};
   const bookRewardLedger = Object.fromEntries(
     Object.entries(rawLedger).map(([bookId, record]) => [
@@ -496,7 +512,7 @@ export function migratePersistedGameState(persistedState: unknown) {
     ownedItemIds,
     equippedBearItems: normalizeEquippedBearItems(state.equippedBearItems),
     equippedRabbitItems: normalizeEquippedRabbitItems(state.equippedRabbitItems),
-    itemTransforms: normalizeItemTransforms(state.itemTransforms),
+    itemTransforms: version < 6 ? dropOldBearAccessoryTransforms(itemTransforms) : itemTransforms,
     unseenItemIds: normalizeStringArray(state.unseenItemIds),
   } as GameStore;
 }

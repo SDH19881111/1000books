@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Book, useBookStore } from '@/store/useBookStore';
 import Navbar from '@/components/Navbar';
@@ -16,6 +16,14 @@ export default function BooksPage() {
   const [showSearch, setShowSearch] = useState(false);
   const [activeMilestone, setActiveMilestone] = useState<number | null>(null);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
+  // 방금 도장 찍은 책은 취소 시간 동안 '읽을 책' 목록에 남겨서 칭찬 팝업과 취소 버튼이 보이게 해요.
+  const [justStampedIds, setJustStampedIds] = useState<string[]>([]);
+  const handleStamped = useCallback((id: string) => {
+    setJustStampedIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
+  }, []);
+  const handleUndoWindowEnd = useCallback((id: string) => {
+    setJustStampedIds((ids) => ids.filter((stampedId) => stampedId !== id));
+  }, []);
 
   const books = useBookStore((s) => s.books);
   const removeBook = useBookStore((s) => s.removeBook);
@@ -23,7 +31,9 @@ export default function BooksPage() {
 
   const unreadBooks = books.filter((b) => b.status === 'unread');
   const readBooks = books.filter((b) => b.status === 'read');
-  const displayBooks = tab === 'unread' ? unreadBooks : readBooks;
+  const displayBooks = tab === 'unread'
+    ? books.filter((b) => b.status === 'unread' || justStampedIds.includes(b.id))
+    : readBooks;
 
   return (
     <div className="min-h-screen pb-28">
@@ -97,6 +107,8 @@ export default function BooksPage() {
                 onMilestone={(m) => setActiveMilestone(m)}
                 onRemove={removeBook}
                 onEdit={setEditingBook}
+                onStamped={handleStamped}
+                onUndoWindowEnd={handleUndoWindowEnd}
               />
             ))
           )}

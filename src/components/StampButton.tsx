@@ -10,9 +10,15 @@ interface StampButtonProps {
   bookId: string;
   isRead: boolean;
   onMilestone?: (milestone: number) => void;
+  /** 도장을 찍은 직후 호출돼요. 목록이 카드를 잠깐 더 보여줘서 칭찬 팝업과 취소 버튼이 보이게 해요. */
+  onStamped?: (bookId: string) => void;
+  /** 취소를 누르거나 취소 시간이 끝나면 호출돼요. */
+  onUndoWindowEnd?: (bookId: string) => void;
 }
 
-export default function StampButton({ bookId, isRead, onMilestone }: StampButtonProps) {
+export const UNDO_WINDOW_MS = 5000;
+
+export default function StampButton({ bookId, isRead, onMilestone, onStamped, onUndoWindowEnd }: StampButtonProps) {
   const [showPraise, setShowPraise] = useState(false);
   const [confettiTrigger, setConfettiTrigger] = useState(false);
   const [showUndo, setShowUndo] = useState(false);
@@ -34,6 +40,7 @@ export default function StampButton({ bookId, isRead, onMilestone }: StampButton
     setStarGain({ gained: granted - debtPaid, debtPaid });
 
     const result = stampBook(bookId);
+    onStamped?.(bookId);
     setShowPraise(true);
     setConfettiTrigger(true);
     setShowUndo(true);
@@ -48,9 +55,10 @@ export default function StampButton({ bookId, isRead, onMilestone }: StampButton
     if (undoTimer) clearTimeout(undoTimer);
     const timer = setTimeout(() => {
       setShowUndo(false);
-    }, 5000);
+      onUndoWindowEnd?.(bookId);
+    }, UNDO_WINDOW_MS);
     setUndoTimer(timer);
-  }, [isRead, bookId, stampBook, onMilestone, undoTimer]);
+  }, [isRead, bookId, stampBook, onMilestone, onStamped, onUndoWindowEnd, undoTimer]);
 
   const handleUndo = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -58,7 +66,8 @@ export default function StampButton({ bookId, isRead, onMilestone }: StampButton
     unstampBook(bookId);
     setShowUndo(false);
     setShowPraise(false);
-  }, [bookId, unstampBook, undoTimer]);
+    onUndoWindowEnd?.(bookId);
+  }, [bookId, unstampBook, undoTimer, onUndoWindowEnd]);
 
   return (
     <div className="relative flex flex-col items-center">
@@ -129,9 +138,9 @@ export default function StampButton({ bookId, isRead, onMilestone }: StampButton
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
             onClick={handleUndo}
-            className="absolute -bottom-8 text-xs text-gray-400 underline hover:text-pink-500 transition-colors whitespace-nowrap z-50"
+            className="mt-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-bold text-gray-500 hover:text-pink-500 transition-colors whitespace-nowrap"
           >
-            취소
+            ↩ 취소
           </motion.button>
         )}
       </AnimatePresence>
