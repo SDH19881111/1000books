@@ -3,6 +3,7 @@ import {
   BOOK_STAR_MILESTONE_REWARDS,
   BOOK_STARS_PER_BOOK,
 } from './bookEconomy';
+import { COMBO_BOOK_STAR_REWARDS, COMBO_TIERS } from './readingStreak';
 
 export interface RewardSettings {
   bookStarsPerBook: number;
@@ -11,6 +12,8 @@ export interface RewardSettings {
   englishBooksPerHeart: number;
   englishHeartsPerReward: number;
   milestoneBookStars: Record<number, number>;
+  /** 연속 독서 일수별 보너스 책별 */
+  comboBookStars: Record<number, number>;
 }
 
 export const DEFAULT_REWARD_SETTINGS: RewardSettings = {
@@ -20,6 +23,7 @@ export const DEFAULT_REWARD_SETTINGS: RewardSettings = {
   englishBooksPerHeart: 10,
   englishHeartsPerReward: 1,
   milestoneBookStars: { ...BOOK_STAR_MILESTONE_REWARDS },
+  comboBookStars: { ...COMBO_BOOK_STAR_REWARDS },
 };
 
 function toInteger(value: unknown, fallback: number, minimum: number, maximum: number) {
@@ -34,6 +38,9 @@ export function normalizeRewardSettings(value: unknown): RewardSettings {
   const milestoneBookStars = settings.milestoneBookStars &&
     typeof settings.milestoneBookStars === 'object'
     ? settings.milestoneBookStars
+    : {};
+  const comboBookStars = settings.comboBookStars && typeof settings.comboBookStars === 'object'
+    ? settings.comboBookStars
     : {};
 
   return {
@@ -76,6 +83,12 @@ export function normalizeRewardSettings(value: unknown): RewardSettings {
           0,
           100_000
         ),
+      ])
+    ),
+    comboBookStars: Object.fromEntries(
+      COMBO_TIERS.map((days) => [
+        days,
+        toInteger(comboBookStars[days], DEFAULT_REWARD_SETTINGS.comboBookStars[days], 0, 100_000),
       ])
     ),
   };

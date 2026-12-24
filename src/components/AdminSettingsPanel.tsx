@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { BOOK_STAR_MILESTONES } from '@/lib/bookEconomy';
+import { COMBO_TIERS } from '@/lib/readingStreak';
 import {
   DEFAULT_REWARD_SETTINGS,
   RewardSettings,
@@ -284,6 +285,25 @@ export default function AdminSettingsPanel({
                   onChange={(value) => updateDraft('milestoneBookStars', {
                     ...draft.milestoneBookStars,
                     [milestone]: value,
+                  })}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold text-gray-600">연속 독서 콤보 보너스</p>
+            <div className="grid grid-cols-2 gap-2">
+              {COMBO_TIERS.map((days) => (
+                <NumberField
+                  key={days}
+                  label={`${days}일 연속`}
+                  value={draft.comboBookStars[days] ?? 0}
+                  max={100_000}
+                  suffix="책별"
+                  onChange={(value) => updateDraft('comboBookStars', {
+                    ...draft.comboBookStars,
+                    [days]: value,
                   })}
                 />
               ))}

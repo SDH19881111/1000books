@@ -18,8 +18,16 @@ import {
   getItemRequiredBooks,
 } from '@/lib/gameCatalog';
 
+import {
+  type ComboClaim,
+  getNewComboClaims,
+  getReadingDays,
+  normalizeComboClaims,
+  toDayKey,
+} from '@/lib/readingStreak';
+
 export const GAME_STORAGE_KEY = '1000books-game-storage';
-export const GAME_STORAGE_VERSION = 6;
+export const GAME_STORAGE_VERSION = 7;
 
 export interface RewardableBook {
   id: string;
@@ -114,6 +122,9 @@ interface GameStore extends RewardLedgerState {
   itemTransforms: Record<string, ItemTransform>;
   // 독서 보상·행운 발견으로 자동으로 받았지만 아직 아이가 확인하지 않은 아이템
   unseenItemIds: string[];
+  comboClaims: ComboClaim[];
+  /** 콤보 보상을 주기 시작한 날. 그 전에 달성한 단계는 소급하지 않아요. */
+  comboRewardsSince: string | null;
 
   syncReadingProgress: (books: RewardableBook[]) => void;
   updateRewardSettings: (settings: RewardSettings) => void;
@@ -545,6 +556,8 @@ export function migratePersistedGameState(persistedState: unknown, version = GAM
     equippedRabbitItems: normalizeEquippedRabbitItems(state.equippedRabbitItems),
     itemTransforms: version < 6 ? dropOldBearAccessoryTransforms(itemTransforms) : itemTransforms,
     unseenItemIds: normalizeStringArray(state.unseenItemIds),
+    comboClaims: normalizeComboClaims(state.comboClaims),
+    comboRewardsSince: typeof state.comboRewardsSince === 'string' ? state.comboRewardsSince : null,
   } as GameStore;
 }
 
@@ -566,6 +579,8 @@ export const useGameStore = create<GameStore>()(
       equippedRabbitItems: [],
       itemTransforms: {},
       unseenItemIds: [],
+      comboClaims: [],
+      comboRewardsSince: null,
 
       syncReadingProgress: (books) => {
         const currentState = get();
@@ -644,6 +659,19 @@ export const useGameStore = create<GameStore>()(
           claimedBookStarRewards,
         };
 
+        const today = toDayKey(new Date());
+        const comboRewardsSince = currentState.comboRewardsSince ?? today;
+        const newComboClaims = getNewComboClaims({
+          readingDays: getReadingDays(sortedBooks),
+          today,
+          rewardsSince: comboRewardsSince,
+          claims: currentState.comboClaims,
+          rewards: currentState.rewardSettings.comboBookStars,
+        });
+        newComboClaims.forEach((claim) => {
+          rewardState = { ...rewardState, ...creditBookStars(rewardState, claim.bookStars) };
+        });
+
         const automaticRewardIds = GAME_ITEMS
           .filter(
             (item) =>
@@ -659,6 +687,8 @@ export const useGameStore = create<GameStore>()(
 
         set({
           ...rewardState,
+          comboRewardsSince,
+          comboClaims: [...currentState.comboClaims, ...newComboClaims],
           ownedItemIds,
           unseenItemIds: newlyReceivedIds.length > 0
             ? Array.from(new Set([...currentState.unseenItemIds, ...newlyReceivedIds]))

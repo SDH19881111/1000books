@@ -10,6 +10,7 @@ import {
   ItemTransform,
 } from '@/store/useGameStore';
 import { RewardSettings } from '@/lib/rewardSettings';
+import { type ComboClaim, isComboClaim } from '@/lib/readingStreak';
 
 interface BackupBook extends Omit<Book, 'isProse' | 'isEnglish'> {
   isProse?: boolean;
@@ -43,6 +44,8 @@ interface GameBackupState {
   itemTransforms: Record<string, ItemTransform>;
   rewardSettings?: RewardSettings;
   currencyAdjustments?: CurrencyAdjustment[];
+  comboClaims?: ComboClaim[];
+  comboRewardsSince?: string | null;
 }
 
 interface GameBackupEnvelope {
@@ -157,7 +160,11 @@ function isRewardSettings(value: unknown): value is RewardSettings {
     typeof value.proseHeartsPerReward === 'number' &&
     typeof value.englishBooksPerHeart === 'number' &&
     typeof value.englishHeartsPerReward === 'number' &&
-    Object.values(value.milestoneBookStars).every((reward) => typeof reward === 'number')
+    Object.values(value.milestoneBookStars).every((reward) => typeof reward === 'number') &&
+    (value.comboBookStars === undefined || (
+      isRecord(value.comboBookStars) &&
+      Object.values(value.comboBookStars).every((reward) => typeof reward === 'number')
+    ))
   );
 }
 
@@ -198,6 +205,11 @@ function isValidGameBackup(value: unknown): value is GameBackupEnvelope {
       Array.isArray(state.currencyAdjustments) &&
       state.currencyAdjustments.every(isCurrencyAdjustment)
     )) &&
+    (state.comboClaims === undefined || (
+      Array.isArray(state.comboClaims) && state.comboClaims.every(isComboClaim)
+    )) &&
+    (state.comboRewardsSince === undefined || state.comboRewardsSince === null ||
+      typeof state.comboRewardsSince === 'string') &&
     (value.version === undefined || typeof value.version === 'number')
   );
 }

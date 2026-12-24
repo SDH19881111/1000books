@@ -1,9 +1,11 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import ComboCard from '@/components/ComboCard';
 import Navbar from '@/components/Navbar';
+import ReadingCalendar from '@/components/ReadingCalendar';
 import {
   countReadingDays,
   countUndatedBooks,
@@ -11,12 +13,13 @@ import {
   getYearLog,
   type MonthlyEntry,
 } from '@/lib/monthlyLog';
+import { getReadingDays } from '@/lib/readingStreak';
+import { useToday } from '@/lib/useToday';
 import { useBookStore, type Book } from '@/store/useBookStore';
 
-type View = 'photo' | 'table';
+type View = 'calendar' | 'photo' | 'table';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-const subscribeNever = () => () => {};
 
 function Cover({ book, compact = false }: { book: Book; compact?: boolean }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -103,25 +106,26 @@ function LogTable({ entries }: { entries: MonthlyEntry[] }) {
   );
 }
 
-function MonthlyLog() {
+function MonthlyLog({ today }: { today: string }) {
   const books = useBookStore((state) => state.books);
-  const [today] = useState(() => new Date());
-  const currentYear = today.getFullYear();
+  const currentYear = Number(today.slice(0, 4));
+  const currentMonth = Number(today.slice(5, 7)) - 1;
   const [year, setYear] = useState(currentYear);
-  const [month, setMonth] = useState(today.getMonth());
-  const [view, setView] = useState<View>('photo');
+  const [month, setMonth] = useState(currentMonth);
+  const [view, setView] = useState<View>('calendar');
 
   const log = useMemo(() => getYearLog(books, year), [books, year]);
   const firstYear = useMemo(() => getFirstYear(books, currentYear), [books, currentYear]);
   const undatedCount = useMemo(() => countUndatedBooks(books), [books]);
+  const readingDays = useMemo(() => getReadingDays(books), [books]);
   const entries = log.months[month];
 
   const isFuture = (targetMonth: number) =>
-    year > currentYear || (year === currentYear && targetMonth > today.getMonth());
+    year > currentYear || (year === currentYear && targetMonth > currentMonth);
 
   const changeYear = (nextYear: number) => {
     setYear(nextYear);
-    if (nextYear === currentYear) setMonth((value) => Math.min(value, today.getMonth()));
+    if (nextYear === currentYear) setMonth((value) => Math.min(value, currentMonth));
   };
 
   const stats = [
@@ -185,8 +189,10 @@ function MonthlyLog() {
         ))}
       </dl>
 
+      <ComboCard />
+
       <div className="flex rounded-2xl bg-pink-100/60 p-1">
-        {([['photo', '포토월'], ['table', '표 보기']] as const).map(([value, label]) => (
+        {([['calendar', '달력'], ['photo', '포토월'], ['table', '표 보기']] as const).map(([value, label]) => (
           <button
             key={value}
             type="button"
@@ -205,7 +211,17 @@ function MonthlyLog() {
         <h2 className="mb-4 font-pen text-2xl text-purple-700">
           {year}년 {month + 1}월 독서 기록장
         </h2>
-        {entries.length === 0 ? (
+        {view === 'calendar' ? (
+          <ReadingCalendar
+            key={`${year}-${month}`}
+            year={year}
+            month={month}
+            today={today}
+            entries={entries}
+            readingDays={readingDays}
+            renderBooks={(dayEntries) => <PhotoWall entries={dayEntries} />}
+          />
+        ) : entries.length === 0 ? (
           <p className="py-10 text-center text-sm text-gray-500">이 달에는 완독 기록이 없어요.</p>
         ) : view === 'photo' ? (
           <PhotoWall entries={entries} />
@@ -225,7 +241,7 @@ function MonthlyLog() {
 
 export default function MonthlyLogPage() {
   // 책 기록과 오늘 날짜는 기기에만 있으므로, 서버 화면과 어긋나지 않게 브라우저에서만 그려요.
-  const isClient = useSyncExternalStore(subscribeNever, () => true, () => false);
+  const today = useToday();
 
   return (
     <div className="min-h-screen pb-28">
@@ -235,7 +251,7 @@ export default function MonthlyLogPage() {
         </Link>
         <h1 className="font-pen text-3xl text-white drop-shadow">월별 기록장</h1>
       </div>
-      {isClient && <MonthlyLog />}
+      {today && <MonthlyLog today={today} />}
       <Navbar />
     </div>
   );

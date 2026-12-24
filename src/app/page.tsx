@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { useBookStore } from '@/store/useBookStore';
 import Navbar from '@/components/Navbar';
 import ProgressBar from '@/components/ProgressBar';
+import ComboCard from '@/components/ComboCard';
 import StampMap from '@/components/StampMap';
 import MilestoneModal from '@/components/MilestoneModal';
 
@@ -78,6 +79,8 @@ export default function HomePage() {
         >
           <ProgressBar readCount={readCount} nextMilestone={nextMilestone} />
         </motion.div>
+
+        <ComboCard />
 
         {/* 통계 카드 */}
         <motion.div

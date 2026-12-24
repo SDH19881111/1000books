@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useBookStore } from '@/store/useBookStore';
 import { useGameStore } from '@/store/useGameStore';
+import { getCurrentRun, getNewComboClaims, getReadingDays, toDayKey } from '@/lib/readingStreak';
 import ConfettiEffect from './ConfettiEffect';
 
 interface StampButtonProps {
@@ -23,7 +24,7 @@ export default function StampButton({ bookId, isRead, onMilestone, onStamped, on
   const [confettiTrigger, setConfettiTrigger] = useState(false);
   const [showUndo, setShowUndo] = useState(false);
   const [undoTimer, setUndoTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
-  const [starGain, setStarGain] = useState({ gained: 0, debtPaid: 0 });
+  const [starGain, setStarGain] = useState({ gained: 0, debtPaid: 0, streak: 0, comboBonus: 0 });
 
   const stampBook = useBookStore((s) => s.stampBook);
   const unstampBook = useBookStore((s) => s.unstampBook);
@@ -36,16 +37,32 @@ export default function StampButton({ bookId, isRead, onMilestone, onStamped, on
     const game = useGameStore.getState();
     const granted = game.bookRewardLedger[bookId]?.bookStarsGranted ??
       game.rewardSettings.bookStarsPerBook;
-    const debtPaid = Math.min(game.bookStarDebt, granted);
-    setStarGain({ gained: granted - debtPaid, debtPaid });
-
     const result = stampBook(bookId);
+
+    // 실제 지급은 GameProgressSync가 하고, 여기서는 같은 계산으로 미리 보여주기만 해요.
+    const today = toDayKey(new Date());
+    const readingDays = getReadingDays(useBookStore.getState().books);
+    const comboBonus = getNewComboClaims({
+      readingDays,
+      today,
+      rewardsSince: game.comboRewardsSince,
+      claims: game.comboClaims,
+      rewards: game.rewardSettings.comboBookStars,
+    }).reduce((total, claim) => total + claim.bookStars, 0);
+    const debtPaid = Math.min(game.bookStarDebt, granted + comboBonus);
+    setStarGain({
+      gained: granted + comboBonus - debtPaid,
+      debtPaid,
+      streak: getCurrentRun(readingDays, today)?.length ?? 0,
+      comboBonus,
+    });
+
     onStamped?.(bookId);
     setShowPraise(true);
     setConfettiTrigger(true);
     setShowUndo(true);
 
-    setTimeout(() => setShowPraise(false), 2500);
+    setTimeout(() => setShowPraise(false), comboBonus > 0 ? 4000 : 2500);
     setTimeout(() => setConfettiTrigger(false), 100);
 
     if (result.isNewMilestone && result.milestone) {
@@ -121,6 +138,12 @@ export default function StampButton({ bookId, isRead, onMilestone, onStamped, on
             <span className="block text-center text-xs text-amber-500">
               ★ +{starGain.gained}책별
             </span>
+            {starGain.streak >= 2 && (
+              <span className="block text-center text-xs text-orange-600">
+                🔥 {starGain.streak}일 연속!
+                {starGain.comboBonus > 0 && ` 보너스 ★${starGain.comboBonus} 포함`}
+              </span>
+            )}
             {starGain.debtPaid > 0 && (
               <span className="block text-center text-[10px] text-gray-400">
                 지운 책의 {starGain.debtPaid}책별을 먼저 갚았어요
