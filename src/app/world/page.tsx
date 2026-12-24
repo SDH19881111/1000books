@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { motion, type PanInfo } from 'framer-motion';
 import BearFigure from '@/components/BearFigure';
 import Navbar from '@/components/Navbar';
+import RabbitFigure from '@/components/RabbitFigure';
 import {
   READING_WORLDS,
   SHOP_BOOK_STAR_BUDGET,
@@ -21,7 +22,8 @@ import {
   getRabbitItems,
   getWorldItems,
 } from '@/lib/gameCatalog';
-import { COZY_ROOM_SPOTS, type RoomSpot } from '@/lib/roomSpots';
+import { getRabbitIconPath } from '@/lib/rabbitWardrobe';
+import { SCENE_SPOTS, type SceneSpot } from '@/lib/sceneSpots';
 import { useBookStore } from '@/store/useBookStore';
 import {
   DEFAULT_ITEM_TRANSFORM,
@@ -35,7 +37,7 @@ type WorldView = 'world' | 'rabbit';
 type ItemFilter = 'owned' | 'shop';
 
 interface SpriteDefinition {
-  sheet: 'item' | 'rabbit' | 'rabbit-extra' | 'world';
+  sheet: 'item' | 'world';
   position: string;
   backgroundImage?: string;
   backgroundSize?: string;
@@ -50,30 +52,7 @@ const BASE_SPRITES: Record<string, SpriteDefinition> = {
   flowers: { sheet: 'item', position: '0% 66.667%' },
   tree: { sheet: 'item', position: '33.333% 66.667%' },
   swing: { sheet: 'item', position: '66.667% 66.667%' },
-  'rabbit-base': { sheet: 'rabbit', position: '0% 0%' },
-  'rabbit-bow': { sheet: 'rabbit', position: '50% 0%' },
-  'rabbit-glasses': { sheet: 'rabbit', position: '100% 0%' },
-  'rabbit-wizard': { sheet: 'rabbit', position: '0% 50%' },
-  'rabbit-scarf': { sheet: 'rabbit', position: '50% 50%' },
-  'rabbit-necklace': { sheet: 'rabbit', position: '100% 50%' },
-  'rabbit-backpack': { sheet: 'rabbit', position: '0% 100%' },
-  'rabbit-carrot': { sheet: 'rabbit', position: '50% 100%' },
-  'rabbit-book': { sheet: 'rabbit', position: '100% 100%' },
-  'rabbit-flower-crown': { sheet: 'rabbit-extra', position: '0% 0%' },
-  'rabbit-sailor-cap': { sheet: 'rabbit-extra', position: '100% 0%' },
-  'rabbit-mint-cape': { sheet: 'rabbit-extra', position: '0% 100%' },
-  'rabbit-telescope': { sheet: 'rabbit-extra', position: '100% 100%' },
 };
-
-const SPECIAL_SCENE_ITEM_CLASSES: Record<string, string> = {
-  'yard-tree': 'game-scene-tree',
-  'yard-swing': 'game-scene-swing',
-  'yard-swing-reward': 'game-scene-swing',
-};
-
-// 기본 자리가 장면 오른쪽인 칸입니다. 같은 칸 아이템이 겹치지 않게 왼쪽으로 비켜 놓습니다.
-const RIGHT_SIDE_SLOTS = new Set(['lamp', 'swing']);
-const DEFAULT_SPREAD_STEP = 0.16;
 
 /** 받침에 맞춰 '을/를', '으로/로'를 붙여요. 아이가 읽는 문장이라 '을(를)'보다 자연스럽게 보여줘요. */
 function withObjectParticle(word: string) {
@@ -87,35 +66,6 @@ function withDirectionParticle(word: string) {
   if (code < 0 || code > 11171) return `${word}(으)로`;
   const jong = code % 28;
   return `${word}${jong === 0 || jong === 8 ? '로' : '으로'}`;
-}
-
-function isBearOutfitItem(item: GameItem) {
-  return item.area === 'character' && item.slot === 'outfit';
-}
-
-function getSceneItemClassName(item: GameItem) {
-  const special = SPECIAL_SCENE_ITEM_CLASSES[item.id];
-  if (special) return special;
-  return `game-generic-item game-generic-${item.area} game-generic-${item.slot}`;
-}
-
-/** 같은 기본 자리에 놓이는 아이템들을 처음부터 조금씩 비켜 놓은 위치를 계산합니다. */
-function buildDefaultTransforms(items: GameItem[]) {
-  const groupCounts: Record<string, number> = {};
-  return Object.fromEntries(
-    items.map((item) => {
-      const groupKey = getSceneItemClassName(item);
-      const index = groupCounts[groupKey] ?? 0;
-      groupCounts[groupKey] = index + 1;
-      if (index === 0) return [item.id, DEFAULT_ITEM_TRANSFORM];
-
-      const direction = RIGHT_SIDE_SLOTS.has(item.slot) ? -1 : 1;
-      return [
-        item.id,
-        { ...DEFAULT_ITEM_TRANSFORM, x: direction * index * DEFAULT_SPREAD_STEP },
-      ];
-    })
-  ) as Record<string, ItemTransform>;
 }
 
 const EXTRA_CROPPED_WORLD_SPRITES = new Set([
@@ -172,9 +122,7 @@ interface SceneSize {
 
 interface AdjustableSpriteProps {
   itemId: string;
-  art?: string;
-  spot?: RoomSpot;
-  className: string;
+  spot: SceneSpot;
   editMode: boolean;
   selected: boolean;
   sceneRef: RefObject<HTMLElement | null>;
@@ -207,9 +155,7 @@ function Sprite({ art, className = '', label }: SpriteProps) {
 
 function AdjustableSprite({
   itemId,
-  art,
   spot,
-  className,
   editMode,
   selected,
   sceneRef,
@@ -244,25 +190,19 @@ function AdjustableSprite({
       onClick={() => onSelect(itemId)}
       onDragStart={() => onSelect(itemId)}
       onDragEnd={handleDragEnd}
-      className={`game-editable-item ${selected ? 'game-editable-selected' : ''} ${className}`}
+      className={`game-editable-item game-room-item game-room-shadow-${spot.shadow} ${selected ? 'game-editable-selected' : ''}`}
       style={{
         x: transform.x * sceneSize.width,
         y: transform.y * sceneSize.height,
         scale: transform.scale,
-        ...(spot && {
-          left: `${spot.left}%`,
-          top: `${spot.top}%`,
-          width: `${spot.width}%`,
-          zIndex: spot.depth,
-        }),
+        left: `${spot.left}%`,
+        top: `${spot.top}%`,
+        width: `${spot.width}%`,
+        zIndex: spot.depth,
       }}
     >
-      {spot ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={spot.src} alt={label} draggable={false} className="game-room-image" />
-      ) : (
-        <Sprite art={art} label={label} className="game-adjustable-sprite" />
-      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={spot.src} alt={label} draggable={false} className="game-room-image" />
     </motion.button>
   );
 }
@@ -388,22 +328,19 @@ export default function WorldPage() {
   const equippedItems = GAME_ITEMS.filter(
     (item) => equippedBearItems.includes(item.id) && ownedItemIds.includes(item.id)
   );
+  const wornRabbitItems = GAME_ITEMS.filter(
+    (item) => equippedRabbitItems.includes(item.id) && ownedItemIds.includes(item.id)
+  );
   const wornItems = equippedItems.filter((item) => item.area === 'character');
   const sceneWorldItems = equippedItems.filter(
     (item) => (item.area === 'room' || item.area === 'yard') && item.worldId === selectedWorld.id
   );
-  const defaultTransforms = buildDefaultTransforms(
-    // 자리가 정해진 가구는 비켜 놓을 필요가 없어요.
-    sceneWorldItems.filter((item) => !COZY_ROOM_SPOTS[item.id])
-  );
-
-  const getDefaultTransform = (itemId: string) =>
-    defaultTransforms[itemId] ?? DEFAULT_ITEM_TRANSFORM;
   const getSavedTransform = (itemId: string) =>
-    itemTransforms[itemId] ?? getDefaultTransform(itemId);
+    itemTransforms[itemId] ?? DEFAULT_ITEM_TRANSFORM;
 
   const handleViewChange = (nextView: WorldView) => {
     setView(nextView);
+    setLayoutEditMode(false);
     setSelectedLayoutItemId(null);
   };
 
@@ -425,7 +362,7 @@ export default function WorldPage() {
 
   const resetSelectedItemTransform = () => {
     if (!selectedLayoutItemId) return;
-    setItemTransform(selectedLayoutItemId, { ...getDefaultTransform(selectedLayoutItemId) });
+    setItemTransform(selectedLayoutItemId, { ...DEFAULT_ITEM_TRANSFORM });
     setMessage(`${selectedLayoutItem?.name ?? '아이템'} 위치를 처음 상태로 돌렸어요.`);
   };
 
@@ -483,7 +420,7 @@ export default function WorldPage() {
 
     toggleEquippedItem(item.id);
     if (selectedLayoutItemId === item.id) setSelectedLayoutItemId(null);
-    if (isBearOutfitItem(item)) {
+    if (item.area === 'character' && item.slot === 'outfit') {
       setMessage(isEquipped
         ? '🐻 기본 곰돌이로 갈아입었어요.'
         : `${withDirectionParticle(item.name)} 갈아입었어요!`);
@@ -492,33 +429,22 @@ export default function WorldPage() {
     setMessage(isEquipped ? `${withObjectParticle(item.name)} 벗었어요.` : `${withObjectParticle(item.name)} 사용했어요!`);
   };
 
-  const renderAdjustableSprite = (
-    itemId: string,
-    art: string | undefined,
-    className: string,
-    spot?: RoomSpot
-  ) => (
-    <AdjustableSprite
-      key={itemId}
-      itemId={itemId}
-      art={art}
-      spot={spot}
-      className={className}
-      editMode={layoutEditMode}
-      selected={selectedLayoutItemId === itemId}
-      sceneRef={sceneRef}
-      sceneSize={sceneSize}
-      transform={getSavedTransform(itemId)}
-      onSelect={setSelectedLayoutItemId}
-      onTransformChange={setItemTransform}
-    />
-  );
-
   const renderWorldItem = (item: GameItem) => {
-    const spot = COZY_ROOM_SPOTS[item.id];
-    return spot
-      ? renderAdjustableSprite(item.id, undefined, `game-room-item game-room-shadow-${spot.shadow}`, spot)
-      : renderAdjustableSprite(item.id, item.art ?? item.iconArt, getSceneItemClassName(item));
+    const spot = SCENE_SPOTS[item.id];
+    return spot && (
+      <AdjustableSprite
+        key={item.id}
+        itemId={item.id}
+        spot={spot}
+        editMode={layoutEditMode}
+        selected={selectedLayoutItemId === item.id}
+        sceneRef={sceneRef}
+        sceneSize={sceneSize}
+        transform={getSavedTransform(item.id)}
+        onSelect={setSelectedLayoutItemId}
+        onTransformChange={setItemTransform}
+      />
+    );
   };
 
   return (
@@ -633,6 +559,8 @@ export default function WorldPage() {
           </div>
         </section>
 
+        {/* 토끼 화면에는 옮길 가구가 없어서 배치 편집을 보여 주지 않아요. */}
+        {view === 'world' && (
         <section className={`game-layout-editor ${layoutEditMode ? 'game-layout-editor-active' : ''}`}>
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -691,6 +619,7 @@ export default function WorldPage() {
             </div>
           )}
         </section>
+        )}
 
         <section
           ref={sceneRef}
@@ -698,7 +627,6 @@ export default function WorldPage() {
           data-world={view === 'rabbit' ? 'rabbit-friend' : selectedWorld.id}
           className={`game-world-scene ${layoutEditMode ? 'game-world-editing' : ''}`}
         >
-          <div className="game-world-sparkles" aria-hidden>✦　·　✧</div>
           <div className="game-world-landmark" aria-hidden>
             <span>{view === 'rabbit' ? '🐰' : selectedWorld.emoji}</span>
             <small>{view === 'rabbit' ? '토끼 친구' : selectedWorld.name}</small>
@@ -721,24 +649,9 @@ export default function WorldPage() {
               transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
               className="game-rabbit-wrap game-rabbit-focus"
             >
-              {rabbitAdopted ? (
-                <>
-                  {equippedRabbitItems.includes('rabbit-backpack') && renderAdjustableSprite('rabbit-backpack', 'rabbit-backpack', 'game-rabbit-layer game-rabbit-back game-rabbit-slot-rabbit-back')}
-                  {equippedRabbitItems.includes('rabbit-mint-cape') && renderAdjustableSprite('rabbit-mint-cape', 'rabbit-mint-cape', 'game-rabbit-layer game-rabbit-back game-rabbit-cape')}
-                  <Sprite art="rabbit-base" className="game-rabbit-base" label="곰돌이의 작은 토끼 친구" />
-                  {equippedRabbitItems.map((itemId) => {
-                    if (itemId === 'rabbit-backpack' || itemId === 'rabbit-mint-cape') return null;
-                    const item = GAME_ITEMS.find((candidate) => candidate.id === itemId);
-                    return item?.art
-                      ? renderAdjustableSprite(item.id, item.art, `game-rabbit-layer game-rabbit-slot-${item.slot}`)
-                      : null;
-                  })}
-                </>
-              ) : (
-                <>
-                  <Sprite art="rabbit-base" className="game-rabbit-base game-rabbit-disabled" label="아직 만나지 않은 토끼 친구" />
-                  <div className="game-rabbit-locked"><strong>{readCount < 100 ? '🔒 100권' : '♥ 5'}</strong></div>
-                </>
+              <RabbitFigure items={wornRabbitItems} locked={!rabbitAdopted} />
+              {!rabbitAdopted && (
+                <div className="game-rabbit-locked"><strong>{readCount < 100 ? '🔒 100권' : '♥ 5'}</strong></div>
               )}
             </motion.div>
           )}
@@ -832,7 +745,12 @@ export default function WorldPage() {
                     {owned && unseenItemIds.includes(item.id) && (
                       <span className="absolute right-2 top-2 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-white">NEW</span>
                     )}
-                    <Sprite art={item.iconArt ?? item.art} label={item.name} className="game-item-icon" />
+                    {item.area === 'rabbit' ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={getRabbitIconPath(item.id)} alt={item.name} className="game-item-icon game-rabbit-icon" />
+                    ) : (
+                      <Sprite art={item.iconArt ?? item.art} label={item.name} className="game-item-icon" />
+                    )}
                     <span className="min-w-0 flex-1">
                       <strong className="block text-xs text-gray-700">{item.name}</strong>
                       <span className="mt-0.5 block text-[9px] text-gray-400">{itemWorld.emoji} {itemWorld.name}</span>

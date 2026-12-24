@@ -116,15 +116,16 @@ test('saved data keeps the last item per body slot and every placed decoration',
   assert.ok(migrated.ownedItemIds.includes('hat-reading-ribbon'), '벗겨진 모자도 계속 가지고 있어야 해요');
 });
 
-test('old positions are reset only for worn items and the redrawn cozy room', () => {
+test('old positions are reset for redrawn scenes, keeping cozy room moves made after its redraw', () => {
   const saved = {
     'hat-crown': { x: 0.05, y: 0, scale: 1 },
     'room-rug': { x: -0.1, y: 0, scale: 1 },
     'yard-treehouse': { x: 0.1, y: 0, scale: 1.2 },
     'rabbit-bow': { x: 0.1, y: 0, scale: 1 },
   };
-  const fromOld = migratePersistedGameState({ itemTransforms: saved }, 7);
-  assert.deepEqual(Object.keys(fromOld.itemTransforms).sort(), ['rabbit-bow', 'yard-treehouse']);
-  const fromNew = migratePersistedGameState({ itemTransforms: saved }, 8);
-  assert.equal(Object.keys(fromNew.itemTransforms).length, 4);
+  const kept = (version: number) =>
+    Object.keys(migratePersistedGameState({ itemTransforms: saved }, version).itemTransforms).sort();
+  assert.deepEqual(kept(7), []);
+  assert.deepEqual(kept(8), ['room-rug']);
+  assert.equal(kept(9).length, 4);
 });

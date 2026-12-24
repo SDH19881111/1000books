@@ -27,7 +27,7 @@ import {
 } from '@/lib/readingStreak';
 
 export const GAME_STORAGE_KEY = '1000books-game-storage';
-export const GAME_STORAGE_VERSION = 8;
+export const GAME_STORAGE_VERSION = 9;
 
 export interface RewardableBook {
   id: string;
@@ -498,14 +498,16 @@ function normalizeEquippedBearItems(value: unknown) {
   return [...others, keptOutfit];
 }
 
-// v8부터 곰돌이 장식은 몸에 맞춰 그려져 위치를 옮기지 않고,
-// 포근한 독서방은 배경 그림에 맞춘 새 자리를 써요. 예전 위치 값은 맞지 않아서 지웁니다.
-function dropTransformsBeforeV8(transforms: Record<string, ItemTransform>) {
+// v8은 곰돌이 장식과 포근한 독서방, v9는 나머지 마을과 토끼 장식을 새 그림에 맞춰 다시 놓았어요.
+// 예전 위치 값은 새 자리와 맞지 않아서 지우고, v8에서 옮긴 독서방 가구 위치만 남깁니다.
+function dropOutdatedTransforms(transforms: Record<string, ItemTransform>, version: number) {
+  if (version >= 9) return transforms;
   return Object.fromEntries(
     Object.entries(transforms).filter(([itemId]) => {
       const item = getGameItem(itemId);
-      return item?.area !== 'character' &&
-        !(item?.worldId === 'cozy-room' && item.area !== 'rabbit');
+      return version === 8 &&
+        item?.worldId === 'cozy-room' &&
+        (item.area === 'room' || item.area === 'yard');
     })
   );
 }
@@ -563,7 +565,7 @@ export function migratePersistedGameState(persistedState: unknown, version = GAM
     ownedItemIds,
     equippedBearItems: normalizeEquippedBearItems(state.equippedBearItems),
     equippedRabbitItems: normalizeEquippedRabbitItems(state.equippedRabbitItems),
-    itemTransforms: version < 8 ? dropTransformsBeforeV8(itemTransforms) : itemTransforms,
+    itemTransforms: dropOutdatedTransforms(itemTransforms, version),
     unseenItemIds: normalizeStringArray(state.unseenItemIds),
     comboClaims: normalizeComboClaims(state.comboClaims),
     comboRewardsSince: typeof state.comboRewardsSince === 'string' ? state.comboRewardsSince : null,

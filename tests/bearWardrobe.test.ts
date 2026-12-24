@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { getBearLayers, getWornArtPath } from '@/lib/bearWardrobe';
-import { GAME_ITEMS, getGameItem, getWorldItems, type GameItem } from '@/lib/gameCatalog';
-import { COZY_ROOM_SPOTS } from '@/lib/roomSpots';
+import { READING_WORLDS } from '@/lib/bookEconomy';
+import { GAME_ITEMS, getGameItem, type GameItem } from '@/lib/gameCatalog';
+import { getRabbitArtPath, getRabbitBodyPath, getRabbitIconPath, getRabbitLayers } from '@/lib/rabbitWardrobe';
+import { SCENE_SPOTS } from '@/lib/sceneSpots';
 
 const items = (...ids: string[]) => ids.map((id) => getGameItem(id) as GameItem);
 
@@ -24,13 +26,35 @@ test('layers are stacked as clothes, back, face, then hat', () => {
   assert.deepEqual(getBearLayers([]).map((layer) => layer.id), ['outfit-basic']);
 });
 
-test('every cozy room decoration has a spot inside the scene and a picture', () => {
-  getWorldItems('cozy-room')
-    .filter((item) => item.area === 'room' || item.area === 'yard')
-    .forEach((item) => {
-      const spot = COZY_ROOM_SPOTS[item.id];
-      assert.ok(spot, `${item.name} 자리가 없어요`);
-      assert.ok(existsSync(`public${spot.src}`), `${spot.src} 파일이 없어요`);
-      assert.ok(spot.left >= 0 && spot.left + spot.width <= 100);
-    });
+test('every room and yard decoration has a spot inside its scene and a picture', () => {
+  const decorations = GAME_ITEMS.filter((item) => item.area === 'room' || item.area === 'yard');
+  decorations.forEach((item) => {
+    const spot = SCENE_SPOTS[item.id];
+    assert.ok(spot, `${item.name} 자리가 없어요`);
+    assert.ok(existsSync(`public${spot.src}`), `${spot.src} 파일이 없어요`);
+    assert.ok(spot.left >= 0 && spot.left + spot.width <= 100, `${item.name} 자리가 옆으로 넘쳐요`);
+    assert.ok(spot.top >= 0 && spot.top < 100, `${item.name} 자리가 위아래로 넘쳐요`);
+  });
+  assert.equal(Object.keys(SCENE_SPOTS).length, decorations.length);
+});
+
+test('every world and the rabbit view has a background picture', () => {
+  const css = readFileSync('src/app/globals.css', 'utf8');
+  [...READING_WORLDS.map((world) => world.id), 'rabbit-friend'].forEach((id) => {
+    const match = css.match(new RegExp(`data-world='${id}'\\] \\{ background-image: url\\('([^']+)'`));
+    assert.ok(match, `${id} 배경이 연결되지 않았어요`);
+    assert.ok(existsSync(`public${match[1]}`), `${match[1]} 파일이 없어요`);
+  });
+});
+
+test('every rabbit item has a worn picture and a card picture', () => {
+  GAME_ITEMS.filter((item) => item.area === 'rabbit').forEach((item) => {
+    assert.ok(existsSync(`public${getRabbitArtPath(item.id)}`), `${item.name} 그림이 없어요`);
+    assert.ok(existsSync(`public${getRabbitIconPath(item.id)}`), `${item.name} 카드 그림이 없어요`);
+    assert.ok(existsSync(`public${getRabbitBodyPath([item])}`), `${item.name} 몸 그림이 없어요`);
+  });
+  assert.deepEqual(
+    getRabbitLayers(items('rabbit-bow', 'rabbit-carrot', 'rabbit-backpack')).map((layer) => layer.id),
+    ['rabbit-pet', 'rabbit-backpack', 'rabbit-carrot', 'rabbit-bow']
+  );
 });
