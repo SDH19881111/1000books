@@ -16,11 +16,12 @@ import {
   GAME_ITEMS,
   GameItem,
   SHOP_ITEM_COUNT,
+  getDecorItems,
+  getDecorTab,
   getGameItem,
   getItemRequiredBooks,
   getItemWorld,
-  getRabbitItems,
-  getWorldItems,
+  type DecorTab,
 } from '@/lib/gameCatalog';
 import { getRabbitIconPath } from '@/lib/rabbitWardrobe';
 import { SCENE_SPOTS, type SceneSpot } from '@/lib/sceneSpots';
@@ -33,26 +34,21 @@ import {
 } from '@/store/useGameStore';
 import type { ItemTransform, PurchaseResult } from '@/store/useGameStore';
 
-type WorldView = 'world' | 'rabbit';
 type ItemFilter = 'owned' | 'shop';
 
-interface SpriteDefinition {
-  sheet: 'item' | 'world';
-  position: string;
-  backgroundImage?: string;
-  backgroundSize?: string;
-}
+const DECOR_TABS: { id: DecorTab; emoji: string; label: string }[] = [
+  { id: 'bear', emoji: '🐻', label: '곰 꾸미기' },
+  { id: 'rabbit', emoji: '🐰', label: '토끼 꾸미기' },
+  { id: 'room', emoji: '🏠', label: '방 꾸미기' },
+];
 
-const BASE_SPRITES: Record<string, SpriteDefinition> = {
-  crown: { sheet: 'item', position: '0% 0%' },
-  glasses: { sheet: 'item', position: '33.333% 0%' },
-  backpack: { sheet: 'item', position: '100% 0%' },
-  rug: { sheet: 'item', position: '33.333% 33.333%' },
-  shelf: { sheet: 'item', position: '66.667% 33.333%' },
-  flowers: { sheet: 'item', position: '0% 66.667%' },
-  tree: { sheet: 'item', position: '33.333% 66.667%' },
-  swing: { sheet: 'item', position: '66.667% 66.667%' },
-};
+const BEAR_SLOTS = [
+  ['all', '전체'],
+  ['outfit', '옷'],
+  ['hat', '모자'],
+  ['face', '얼굴'],
+  ['back', '가방·소품'],
+] as const;
 
 /** 받침에 맞춰 '을/를', '으로/로'를 붙여요. 아이가 읽는 문장이라 '을(를)'보다 자연스럽게 보여줘요. */
 function withObjectParticle(word: string) {
@@ -66,53 +62,6 @@ function withDirectionParticle(word: string) {
   if (code < 0 || code > 11171) return `${word}(으)로`;
   const jong = code % 28;
   return `${word}${jong === 0 || jong === 8 ? '로' : '으로'}`;
-}
-
-const EXTRA_CROPPED_WORLD_SPRITES = new Set([
-  'world-cozy-room-8', // 책 읽는 새 친구
-  'world-cozy-room-10', // 책방 고양이
-]);
-
-function centeredGridPosition(cell: number, backgroundPercent: number) {
-  const backgroundRatio = backgroundPercent / 100;
-  const tileRatio = backgroundRatio / 4;
-  const centeredOffset = cell * tileRatio + (tileRatio - 1) / 2;
-  return `${(centeredOffset / (backgroundRatio - 1)) * 100}%`;
-}
-
-const WORLD_SPRITES = Object.fromEntries(
-  READING_WORLDS.flatMap((world) =>
-    Array.from({ length: 12 }, (_, index) => {
-      const column = index % 4;
-      const row = Math.floor(index / 4);
-      const spriteId = `world-${world.id}-${index}`;
-      const extraCrop = EXTRA_CROPPED_WORLD_SPRITES.has(spriteId);
-      const backgroundPercent = extraCrop ? 408 : 402;
-
-      return [
-        spriteId,
-        {
-          sheet: 'world',
-          position: extraCrop
-            ? `${centeredGridPosition(column, backgroundPercent)} ${centeredGridPosition(row, backgroundPercent)}`
-            : `${(column / 3) * 100}% ${(row / 3) * 100}%`,
-          backgroundImage: `url('/game/world-${world.id}-sprites.png')`,
-          backgroundSize: `${backgroundPercent}% ${backgroundPercent}%`,
-        } satisfies SpriteDefinition,
-      ];
-    })
-  )
-) as Record<string, SpriteDefinition>;
-
-const SPRITES: Record<string, SpriteDefinition> = {
-  ...BASE_SPRITES,
-  ...WORLD_SPRITES,
-};
-
-interface SpriteProps {
-  art?: string;
-  className?: string;
-  label?: string;
 }
 
 interface SceneSize {
@@ -130,27 +79,6 @@ interface AdjustableSpriteProps {
   transform: ItemTransform;
   onSelect: (itemId: string) => void;
   onTransformChange: (itemId: string, transform: ItemTransform) => void;
-}
-
-function Sprite({ art, className = '', label }: SpriteProps) {
-  const sprite = art ? SPRITES[art] : undefined;
-  if (!sprite) {
-    return <span className={`game-item-placeholder ${className}`} aria-hidden />;
-  }
-
-  return (
-    <span
-      role={label ? 'img' : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-      className={`game-sprite game-sprite-${sprite.sheet} ${className}`}
-      style={{
-        backgroundImage: sprite.backgroundImage,
-        backgroundPosition: sprite.position,
-        backgroundSize: sprite.backgroundSize,
-      }}
-    />
-  );
 }
 
 function AdjustableSprite({
@@ -240,7 +168,8 @@ export default function WorldPage() {
   const currentWorld = getCurrentReadingWorld(readCount);
   const nextWorld = getNextReadingWorld(readCount);
 
-  const [view, setView] = useState<WorldView>('world');
+  const [view, setView] = useState<DecorTab>('bear');
+  const [bearSlot, setBearSlot] = useState<(typeof BEAR_SLOTS)[number][0]>('all');
   const [filter, setFilter] = useState<ItemFilter>('owned');
   const [selectedWorldId, setSelectedWorldId] = useState<string | null>(null);
   const [message, setMessage] = useState('책을 읽으면 책별을 얻어요!');
@@ -296,32 +225,18 @@ export default function WorldPage() {
     .filter((item): item is GameItem => Boolean(item));
 
   const visibleItems = useMemo(() => {
-    const areaItems = view === 'rabbit'
-      ? getRabbitItems()
-      : getWorldItems(selectedWorld.id);
-
-    if (filter === 'owned') {
-      const ownedItems = areaItems.filter((item) => ownedItemIds.includes(item.id));
-      // 기본 곰돌이는 어느 세계에서든 보유 목록에 보여서, 옷을 벗고 싶을 때 바로 찾을 수 있게 해요.
-      const basicOutfit = getGameItem('outfit-basic');
-      if (view === 'world' && basicOutfit && !ownedItems.some((item) => item.id === basicOutfit.id)) {
-        return [basicOutfit, ...ownedItems];
-      }
-      return ownedItems;
-    }
-    return areaItems.filter(
-      (item) => item.source !== 'starter' && !ownedItemIds.includes(item.id)
+    const tabItems = getDecorItems(view, selectedWorld.id).filter(
+      (item) => view !== 'bear' || bearSlot === 'all' || item.slot === bearSlot
     );
-  }, [filter, ownedItemIds, selectedWorld.id, view]);
+    if (filter === 'owned') return tabItems.filter((item) => ownedItemIds.includes(item.id));
+    return tabItems
+      .filter((item) => item.source !== 'starter' && !ownedItemIds.includes(item.id))
+      // 먼저 얻을 수 있는 것부터 보여요.
+      .sort((a, b) => getItemRequiredBooks(a) - getItemRequiredBooks(b));
+  }, [bearSlot, filter, ownedItemIds, selectedWorld.id, view]);
 
-  const selectedWorldContent = GAME_ITEMS.filter(
-    (item) =>
-      item.worldId === selectedWorld.id &&
-      ['shop', 'milestone', 'discovery', 'legendary'].includes(item.source)
-  );
-  const selectedWorldOwnedCount = selectedWorldContent.filter((item) =>
-    ownedItemIds.includes(item.id)
-  ).length;
+  const tabItems = getDecorItems(view, selectedWorld.id);
+  const tabOwnedCount = tabItems.filter((item) => ownedItemIds.includes(item.id)).length;
 
   // 곰돌이가 입은 것은 어느 세계에서든 보이고,
   // 방·마당 장식은 그 아이템이 속한 세계에서만 보여요.
@@ -338,7 +253,7 @@ export default function WorldPage() {
   const getSavedTransform = (itemId: string) =>
     itemTransforms[itemId] ?? DEFAULT_ITEM_TRANSFORM;
 
-  const handleViewChange = (nextView: WorldView) => {
+  const handleViewChange = (nextView: DecorTab) => {
     setView(nextView);
     setLayoutEditMode(false);
     setSelectedLayoutItemId(null);
@@ -374,9 +289,10 @@ export default function WorldPage() {
       return;
     }
     setSelectedWorldId(world.id);
-    setView('world');
+    setView('room');
+    setLayoutEditMode(false);
     setSelectedLayoutItemId(null);
-    setMessage(`${world.emoji} ${world.name} 아이템을 보고 있어요.`);
+    setMessage(`${world.emoji} ${world.name} 방을 보고 있어요.`);
   };
 
   const handleItem = (item: GameItem) => {
@@ -473,6 +389,32 @@ export default function WorldPage() {
       </header>
 
       <main className="space-y-4 px-3 py-4">
+        <nav aria-label="꾸미기 종류" className="grid grid-cols-3 gap-1.5 rounded-3xl bg-white/80 p-1.5 shadow-sm">
+          {DECOR_TABS.map((tab) => {
+            const selected = view === tab.id;
+            const hasNew = unseenItems.some((item) => getDecorTab(item) === tab.id);
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => handleViewChange(tab.id)}
+                className={`relative rounded-2xl px-1 py-2.5 text-center transition-colors ${
+                  selected ? 'bg-purple-600 text-white shadow-md' : 'text-gray-500 hover:bg-purple-50'
+                }`}
+              >
+                <span aria-hidden className="block text-2xl leading-none">{tab.emoji}</span>
+                <strong className="mt-1 block text-xs">{tab.label}</strong>
+                {hasNew && (
+                  <span className="absolute right-1.5 top-1.5 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-white">NEW</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {view === 'room' && (
+          <>
         <section className="rounded-3xl border border-amber-100 bg-white/80 p-3 shadow-sm">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -497,7 +439,7 @@ export default function WorldPage() {
           <div className="flex w-max gap-2">
             {READING_WORLDS.map((world) => {
               const unlocked = readCount >= world.unlockAt;
-              const selected = view === 'world' && world.id === selectedWorld.id;
+              const selected = world.id === selectedWorld.id;
               return (
                 <button
                   key={world.id}
@@ -521,46 +463,47 @@ export default function WorldPage() {
             })}
           </div>
         </section>
+          </>
+        )}
 
-        <button
-          type="button"
-          aria-pressed={view === 'rabbit'}
-          onClick={() => handleViewChange('rabbit')}
-          className={`flex w-full items-center justify-between rounded-2xl border px-3 py-2.5 text-left transition-colors ${
-            view === 'rabbit'
-              ? 'border-pink-300 bg-pink-100 text-pink-700 shadow-sm'
-              : 'border-white bg-white/80 text-gray-600'
-          }`}
+        <section
+          ref={sceneRef}
+          aria-label={view === 'rabbit' ? '곰돌이와 토끼 친구' : view === 'bear' ? '곰돌이 옷 입히기' : `${selectedWorld.name} 배경`}
+          data-world={view === 'rabbit' ? 'rabbit-friend' : selectedWorld.id}
+          className={`game-world-scene ${layoutEditMode ? 'game-world-editing' : ''}`}
         >
-          <span>
-            <strong className="block text-xs">🐰 토끼 친구</strong>
-            <span className="mt-0.5 block text-[10px] text-pink-400">친구와 전용 장식을 한곳에서 꾸며요.</span>
-          </span>
-          <span className="rounded-full bg-white px-2 py-1 text-[10px] font-black text-pink-500">
-            {getRabbitItems().filter((item) => ownedItemIds.includes(item.id)).length}/{getRabbitItems().length}
-          </span>
-        </button>
-
-        <section className="rounded-2xl border border-purple-100 bg-purple-50/80 px-3 py-2">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <strong className="text-xs text-purple-700">
-                {view === 'rabbit' ? '🐰 토끼 친구 꾸미기' : `${selectedWorld.emoji} ${selectedWorld.name}`}
-              </strong>
-              <p className="mt-0.5 text-[10px] text-purple-400">
-                {view === 'rabbit' ? '모든 세계에서 만난 토끼 전용 아이템만 보여요.' : selectedWorld.description}
-              </p>
-            </div>
-            {view === 'world' && (
-              <span className="whitespace-nowrap rounded-full bg-white px-2 py-1 text-[10px] font-black text-purple-500">
-                {selectedWorldOwnedCount}/{selectedWorldContent.length}
-              </span>
-            )}
+          <div className="game-world-landmark" aria-hidden>
+            <span>{view === 'rabbit' ? '🐰' : view === 'bear' ? '🐻' : selectedWorld.emoji}</span>
+            <small>{view === 'rabbit' ? '토끼 친구' : view === 'bear' ? '곰돌이' : selectedWorld.name}</small>
           </div>
+
+          {view === 'room' && sceneWorldItems.map(renderWorldItem)}
+
+          <motion.div
+            // 배치 편집 중에는 곰돌이를 멈춰서 가구를 편하게 옮길 수 있게 해요.
+            animate={layoutEditMode ? { y: 0 } : { y: [0, -4, 0] }}
+            transition={layoutEditMode ? { duration: 0.2 } : { duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+            className={`game-bear-wrap ${view === 'rabbit' ? 'game-bear-with-rabbit' : view === 'bear' ? 'game-bear-closeup' : ''}`}
+          >
+            <BearFigure items={wornItems} />
+          </motion.div>
+
+          {view === 'rabbit' && (
+            <motion.div
+              animate={rabbitAdopted ? { y: [0, -3, 0] } : undefined}
+              transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+              className="game-rabbit-wrap game-rabbit-focus"
+            >
+              <RabbitFigure items={wornRabbitItems} locked={!rabbitAdopted} />
+              {!rabbitAdopted && (
+                <div className="game-rabbit-locked"><strong>{readCount < 100 ? '🔒 100권' : '♥ 5'}</strong></div>
+              )}
+            </motion.div>
+          )}
         </section>
 
-        {/* 토끼 화면에는 옮길 가구가 없어서 배치 편집을 보여 주지 않아요. */}
-        {view === 'world' && (
+        {/* 옮길 수 있는 것은 방 장식뿐이라 방 탭에서만 배치 편집을 보여 줘요. */}
+        {view === 'room' && (
         <section className={`game-layout-editor ${layoutEditMode ? 'game-layout-editor-active' : ''}`}>
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -621,42 +564,6 @@ export default function WorldPage() {
         </section>
         )}
 
-        <section
-          ref={sceneRef}
-          aria-label={view === 'rabbit' ? '곰돌이와 토끼 친구' : `${selectedWorld.name} 배경`}
-          data-world={view === 'rabbit' ? 'rabbit-friend' : selectedWorld.id}
-          className={`game-world-scene ${layoutEditMode ? 'game-world-editing' : ''}`}
-        >
-          <div className="game-world-landmark" aria-hidden>
-            <span>{view === 'rabbit' ? '🐰' : selectedWorld.emoji}</span>
-            <small>{view === 'rabbit' ? '토끼 친구' : selectedWorld.name}</small>
-          </div>
-
-          {view === 'world' && sceneWorldItems.map(renderWorldItem)}
-
-          <motion.div
-            // 배치 편집 중에는 곰돌이를 멈춰서 가구를 편하게 옮길 수 있게 해요.
-            animate={layoutEditMode ? { y: 0 } : { y: [0, -4, 0] }}
-            transition={layoutEditMode ? { duration: 0.2 } : { duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-            className={`game-bear-wrap ${view === 'rabbit' ? 'game-bear-with-rabbit' : ''}`}
-          >
-            <BearFigure items={wornItems} />
-          </motion.div>
-
-          {view === 'rabbit' && (
-            <motion.div
-              animate={rabbitAdopted ? { y: [0, -3, 0] } : undefined}
-              transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
-              className="game-rabbit-wrap game-rabbit-focus"
-            >
-              <RabbitFigure items={wornRabbitItems} locked={!rabbitAdopted} />
-              {!rabbitAdopted && (
-                <div className="game-rabbit-locked"><strong>{readCount < 100 ? '🔒 100권' : '♥ 5'}</strong></div>
-              )}
-            </motion.div>
-          )}
-        </section>
-
         {unseenItems.length > 0 && (
           <section
             aria-label="새로 받은 아이템"
@@ -670,7 +577,7 @@ export default function WorldPage() {
                     .map((item) => `${getItemWorld(item).emoji} ${item.name}`)
                     .join(' · ')}
                 </p>
-                <p className="mt-1 text-[10px] text-amber-500">각 세계의 &apos;보유&apos;에서 눌러서 꾸며 보세요.</p>
+                <p className="mt-1 text-[10px] text-amber-500">위쪽에 NEW가 붙은 탭의 &apos;보유&apos;에서 눌러서 꾸며 보세요.</p>
               </div>
               <button
                 type="button"
@@ -691,12 +598,15 @@ export default function WorldPage() {
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-black text-gray-700">
-                {view === 'rabbit' ? '토끼 친구 아이템' : `${selectedWorld.name} 아이템`}
+                {view === 'rabbit' ? '토끼 친구 장식' : view === 'bear' ? '곰돌이 옷장' : `${selectedWorld.name} 장식`}
+                <span className="ml-1.5 text-[11px] text-purple-400">{tabOwnedCount}/{tabItems.length}</span>
               </h2>
               <p className="text-[10px] text-gray-400">
                 {view === 'rabbit'
-                  ? '토끼 전용 아이템만 모아보고 꾸며요.'
-                  : '이 배경에 속한 아이템만 착용하거나 배치해요.'}
+                  ? '토끼에게 어울리는 장식만 모았어요.'
+                  : view === 'bear'
+                    ? '모든 세계의 옷과 소품을 한곳에 모았어요.'
+                    : '이 방에 놓을 수 있는 장식만 보여요.'}
               </p>
             </div>
             <div className="flex rounded-xl bg-gray-100 p-1 text-[10px] font-bold">
@@ -716,9 +626,27 @@ export default function WorldPage() {
             </div>
           </div>
 
+          {view === 'bear' && (
+            <div role="group" aria-label="옷장 칸" className="mb-3 flex flex-wrap gap-1.5">
+              {BEAR_SLOTS.map(([slot, label]) => (
+                <button
+                  key={slot}
+                  type="button"
+                  aria-pressed={bearSlot === slot}
+                  onClick={() => setBearSlot(slot)}
+                  className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-bold ${
+                    bearSlot === slot ? 'bg-purple-600 text-white' : 'bg-purple-50 text-purple-500'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {visibleItems.length === 0 ? (
             <div className="rounded-2xl bg-purple-50 py-8 text-center text-xs text-purple-400">
-              {filter === 'owned' ? '이 화면에 배치할 보유 아이템이 없어요.' : '이 화면의 아이템을 모두 모았어요!'}
+              {filter === 'owned' ? '아직 가진 것이 없어요. 상점·보상을 구경해 보세요!' : '여기 있는 것은 모두 모았어요!'}
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
@@ -745,12 +673,13 @@ export default function WorldPage() {
                     {owned && unseenItemIds.includes(item.id) && (
                       <span className="absolute right-2 top-2 rounded-full bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-white">NEW</span>
                     )}
-                    {item.area === 'rabbit' ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={getRabbitIconPath(item.id)} alt={item.name} className="game-item-icon game-rabbit-icon" />
-                    ) : (
-                      <Sprite art={item.iconArt ?? item.art} label={item.name} className="game-item-icon" />
-                    )}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.area === 'rabbit' ? getRabbitIconPath(item.id) : `/game/icon/${item.id}.webp`}
+                      alt=""
+                      loading="lazy"
+                      className="game-item-icon"
+                    />
                     <span className="min-w-0 flex-1">
                       <strong className="block text-xs text-gray-700">{item.name}</strong>
                       <span className="mt-0.5 block text-[9px] text-gray-400">{itemWorld.emoji} {itemWorld.name}</span>

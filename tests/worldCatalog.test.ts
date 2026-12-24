@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { READING_WORLDS } from '@/lib/bookEconomy';
 import {
+  GAME_ITEMS,
+  getDecorItems,
   getRabbitItems,
   getWorldItems,
 } from '@/lib/gameCatalog';
@@ -61,4 +63,15 @@ test('legacy rabbit equipment is normalized to one item per slot', () => {
     'rabbit-telescope',
     'rabbit-scarf',
   ]);
+});
+
+test('the bear, rabbit and room tabs split every item without mixing or missing any', () => {
+  const bear = getDecorItems('bear', 'cozy-room');
+  const rabbit = getDecorItems('rabbit', 'cozy-room');
+  const room = READING_WORLDS.flatMap((world) => getDecorItems('room', world.id));
+  assert.ok(bear.every((item) => item.area === 'character'));
+  assert.ok(rabbit.every((item) => item.area === 'rabbit'));
+  assert.ok(room.every((item) => item.area === 'room' || item.area === 'yard'));
+  assert.equal(new Set([...bear, ...rabbit, ...room].map((item) => item.id)).size, GAME_ITEMS.length);
+  assert.equal(bear.length + rabbit.length + room.length, GAME_ITEMS.length);
 });

@@ -58,3 +58,9 @@ test('every rabbit item has a worn picture and a card picture', () => {
     ['rabbit-pet', 'rabbit-backpack', 'rabbit-carrot', 'rabbit-bow']
   );
 });
+
+test('every bear, room and yard item has its own card picture', () => {
+  GAME_ITEMS.filter((item) => item.area !== 'rabbit').forEach((item) => {
+    assert.ok(existsSync(`public/game/icon/${item.id}.webp`), `${item.name} 카드 그림이 없어요`);
+  });
+});

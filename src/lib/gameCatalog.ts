@@ -338,6 +338,21 @@ export function getWorldItems(worldId: string) {
   return GAME_ITEMS.filter((item) => item.worldId === worldId && item.area !== 'rabbit');
 }
 
+export type DecorTab = 'bear' | 'rabbit' | 'room';
+
+/** 아이템이 어느 꾸미기 탭(곰·토끼·방)에 속하는지 알려 줍니다. */
+export function getDecorTab(item: GameItem): DecorTab {
+  if (item.area === 'character') return 'bear';
+  return item.area === 'rabbit' ? 'rabbit' : 'room';
+}
+
+/** 탭에 보여 줄 아이템입니다. 곰·토끼는 모든 세계를 한곳에 모으고, 방은 고른 세계 것만 보여요. */
+export function getDecorItems(tab: DecorTab, worldId: string) {
+  return GAME_ITEMS.filter(
+    (item) => getDecorTab(item) === tab && (tab !== 'room' || item.worldId === worldId)
+  );
+}
+
 export function getRabbitItems() {
   return GAME_ITEMS.filter((item) => item.area === 'rabbit');
 }

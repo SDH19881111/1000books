@@ -141,18 +141,7 @@ body {
   }
 }
 
-/* 책별 마을 스프라이트 */
-.game-sprite {
-  display: block;
-  background-repeat: no-repeat;
-  background-color: transparent;
-}
-
-.game-sprite-item {
-  background-image: url('/game/item-sprites.webp');
-  background-size: 402% 402%;
-}
-
+/* 책별 마을 */
 .game-world-scene {
   position: relative;
   aspect-ratio: 800 / 880;
@@ -206,11 +195,6 @@ body {
 
 .game-editable-item:disabled {
   pointer-events: none;
-}
-
-.game-adjustable-sprite {
-  width: 100%;
-  height: 100%;
 }
 
 .game-world-editing .game-editable-item {
@@ -289,6 +273,7 @@ body {
 }
 
 .game-bear-with-rabbit { left: 6%; }
+.game-bear-closeup { left: 17%; top: 7%; width: 66%; }
 .game-bear-figure { position: absolute; inset: 0; }
 .game-bear-figure::before { left: 20%; right: 16%; bottom: 12%; height: 7%; }
 .game-bear-figure img { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -314,7 +299,6 @@ body {
   background: radial-gradient(closest-side, rgba(74, 40, 20, .42), rgba(74, 40, 20, 0));
 }
 .game-rabbit-figure img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.game-rabbit-icon { object-fit: contain; }
 
 .game-rabbit-locked {
   position: absolute;
@@ -342,12 +326,5 @@ body {
   width: 62px;
   height: 62px;
   flex: 0 0 auto;
-}
-
-.game-item-placeholder {
-  display: block;
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 36% 34%, rgba(255,255,255,.95) 0 8%, transparent 9%),
-    linear-gradient(145deg, rgba(255,255,255,.95), rgba(235,225,251,.9));
+  object-fit: contain;
 }
