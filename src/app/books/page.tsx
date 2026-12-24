@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Book, useBookStore } from '@/store/useBookStore';
 import Navbar from '@/components/Navbar';
@@ -45,6 +46,12 @@ export default function BooksPage() {
         <p className="text-purple-100 text-sm mt-1">
           읽을 책 {unreadBooks.length}권 · 읽은 책 {readBooks.length}권
         </p>
+        <Link
+          href="/books/monthly"
+          className="mt-3 inline-flex h-10 items-center rounded-full bg-white/85 px-4 text-sm font-bold text-purple-700 shadow-sm"
+        >
+          📅 월별 기록장 보기
+        </Link>
       </div>
 
       {/* 탭 + 추가 버튼 */}

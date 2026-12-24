@@ -21,7 +21,7 @@ export default function Navbar() {
       <div className="mx-3 mb-3 glass-card rounded-3xl shadow-xl shadow-pink-200/50 px-2 py-2">
         <div className="flex justify-around items-center">
           {navItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(`${item.href}/`));
             return (
               <Link key={item.href} href={item.href} className="flex-1">
                 <motion.div
