@@ -27,7 +27,7 @@ import {
 } from '@/lib/readingStreak';
 
 export const GAME_STORAGE_KEY = '1000books-game-storage';
-export const GAME_STORAGE_VERSION = 7;
+export const GAME_STORAGE_VERSION = 8;
 
 export interface RewardableBook {
   id: string;
@@ -432,7 +432,7 @@ function isBearOutfit(itemId: string) {
 /**
  * 아이템을 착용(또는 토글)한 뒤의 착용 목록을 계산합니다.
  * - 토끼 장식은 같은 위치(slot)끼리 한 개만 유지합니다.
- * - 곰 의상은 그림이 있든 없든 한 번에 한 벌만 입습니다.
+ * - 곰 의상·모자·얼굴·등 장식도 같은 위치끼리 한 개만 착용합니다.
  */
 export function calculateEquipment(
   state: EquipmentState,
@@ -460,8 +460,10 @@ export function calculateEquipment(
             candidate.id !== 'rabbit-pet'
         )
         .map((candidate) => candidate.id)
-    : isBearOutfit(item.id)
-      ? GAME_ITEMS.filter((candidate) => isBearOutfit(candidate.id)).map((candidate) => candidate.id)
+    : item.area === 'character'
+      ? GAME_ITEMS
+          .filter((candidate) => candidate.area === 'character' && candidate.slot === item.slot)
+          .map((candidate) => candidate.id)
       : [];
 
   let nextEquipped = isEquipped
@@ -483,20 +485,27 @@ function normalizeEquippedBearItems(value: unknown) {
     .filter((itemId) => Boolean(getGameItem(itemId)));
   const outfits = items.filter(isBearOutfit);
   const keptOutfit = outfits[outfits.length - 1] ?? 'outfit-basic';
-  return [...items.filter((itemId) => !isBearOutfit(itemId)), keptOutfit];
+  const others = items.filter((itemId, index) => {
+    if (isBearOutfit(itemId)) return false;
+    const item = getGameItem(itemId);
+    if (item?.area !== 'character') return true;
+    // 같은 위치 장식이 여러 개면 마지막에 착용한 것만 남겨요.
+    return !items.slice(index + 1).some((laterId) => {
+      const later = getGameItem(laterId);
+      return later?.area === 'character' && later.slot === item.slot;
+    });
+  });
+  return [...others, keptOutfit];
 }
 
-// v6부터 곰돌이 몸 장식은 곰돌이 그림 기준으로 놓여요. 예전에는 이 세 개만 곰돌이 기준이었어요.
-const BEAR_ANCHORED_BEFORE_V6 = new Set(['backpack-mint', 'hat-crown', 'face-glasses']);
-
-function dropOldBearAccessoryTransforms(transforms: Record<string, ItemTransform>) {
+// v8부터 곰돌이 장식은 몸에 맞춰 그려져 위치를 옮기지 않고,
+// 포근한 독서방은 배경 그림에 맞춘 새 자리를 써요. 예전 위치 값은 맞지 않아서 지웁니다.
+function dropTransformsBeforeV8(transforms: Record<string, ItemTransform>) {
   return Object.fromEntries(
     Object.entries(transforms).filter(([itemId]) => {
       const item = getGameItem(itemId);
-      const wasSceneAnchored = item?.area === 'character' &&
-        item.slot !== 'outfit' &&
-        !BEAR_ANCHORED_BEFORE_V6.has(itemId);
-      return !wasSceneAnchored;
+      return item?.area !== 'character' &&
+        !(item?.worldId === 'cozy-room' && item.area !== 'rabbit');
     })
   );
 }
@@ -554,7 +563,7 @@ export function migratePersistedGameState(persistedState: unknown, version = GAM
     ownedItemIds,
     equippedBearItems: normalizeEquippedBearItems(state.equippedBearItems),
     equippedRabbitItems: normalizeEquippedRabbitItems(state.equippedRabbitItems),
-    itemTransforms: version < 6 ? dropOldBearAccessoryTransforms(itemTransforms) : itemTransforms,
+    itemTransforms: version < 8 ? dropTransformsBeforeV8(itemTransforms) : itemTransforms,
     unseenItemIds: normalizeStringArray(state.unseenItemIds),
     comboClaims: normalizeComboClaims(state.comboClaims),
     comboRewardsSince: typeof state.comboRewardsSince === 'string' ? state.comboRewardsSince : null,

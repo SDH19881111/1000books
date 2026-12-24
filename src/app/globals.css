@@ -148,12 +148,6 @@ body {
   background-color: transparent;
 }
 
-.game-sprite-bear {
-  background-image: url('/game/bear-sprites.webp');
-  /* 칸 경계의 반 픽셀 보간이 옆 스프라이트를 비추지 않도록 살짝 확대합니다. */
-  background-size: 301.5% 100%;
-}
-
 .game-sprite-item {
   background-image: url('/game/item-sprites.webp');
   background-size: 402% 402%;
@@ -247,12 +241,35 @@ body {
   filter: drop-shadow(0 8px 10px rgba(92, 45, 145, .28));
 }
 
+/* 그림 배경이 있는 방: 배경 그림과 같은 비율이라 가구 자리가 화면 크기와 상관없이 맞아요. */
 .game-world-scene[data-world='cozy-room'] {
-  background:
-    radial-gradient(circle at 20% 18%, rgba(255,255,255,.9) 0 8%, transparent 9%),
-    linear-gradient(180deg, transparent 68%, rgba(222, 178, 138, .32) 68%),
-    linear-gradient(145deg, #fff0f5, #f2eaff 55%, #e5f6ff);
+  min-height: 0;
+  aspect-ratio: 800 / 880;
+  background: #f8e6d2 url('/game/room/cozy-room.webp') center / cover;
 }
+.game-world-scene[data-world='cozy-room'] .game-world-sparkles { display: none; }
+.game-world-scene[data-world='cozy-room'] .game-bear-wrap {
+  left: 31%;
+  top: 29.5%;
+  bottom: auto;
+  width: 52%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  margin-left: 0;
+}
+
+.game-room-item { position: absolute; }
+.game-room-image { position: relative; display: block; width: 100%; height: auto; }
+.game-room-shadow-floor::before,
+.game-room-shadow-flat::before,
+.game-bear-figure::before {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(74, 40, 20, .42), rgba(74, 40, 20, 0));
+}
+.game-room-shadow-floor::before { left: 2%; right: -4%; bottom: -6%; height: 20%; }
+.game-room-shadow-flat::before { left: 0; right: 0; bottom: -5%; height: 60%; opacity: .55; }
 
 .game-world-scene[data-world='story-forest'] {
   background:
@@ -350,6 +367,7 @@ body {
   letter-spacing: 8px;
 }
 
+/* 위아래로 움직이는 동작이 transform을 쓰기 때문에, 가운데 맞춤은 margin으로 해요. */
 .game-bear-wrap {
   position: absolute;
   z-index: 10;
@@ -357,32 +375,13 @@ body {
   bottom: 10px;
   width: 190px;
   height: 285px;
-  transform: translateX(-50%);
+  margin-left: -95px;
 }
 
-.game-bear-with-rabbit { left: 34%; width: 176px; height: 264px; }
-.game-bear { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; }
-.game-bear-backpack { position: absolute; right: -12px; top: 115px; z-index: 2; width: 86px; height: 86px; }
-.game-bear-crown { position: absolute; left: 50%; top: 5px; z-index: 5; width: 90px; height: 90px; margin-left: -45px; }
-.game-bear-glasses { position: absolute; left: 50%; top: 83px; z-index: 6; width: 75px; height: 75px; margin-left: -37.5px; }
-/* 그림이 따로 없는 곰돌이 장식(모자·얼굴·등)도 곰돌이 몸 위에 놓여요. */
-.game-bear-generic { position: absolute; z-index: 5; width: 72px; height: 72px; }
-.game-bear-generic-hat { left: 50%; top: 4px; margin-left: -36px; }
-.game-bear-generic-face { left: 50%; top: 72px; margin-left: -36px; z-index: 6; }
-.game-bear-generic-back { right: -14px; top: 118px; z-index: 2; }
-/* 전신 그림이 아직 없는 옷: 곰돌이 가슴에 옷 배지로 붙입니다. */
-.game-bear-outfit-badge {
-  position: absolute;
-  left: 50%;
-  top: 52%;
-  z-index: 4;
-  width: 76px;
-  height: 76px;
-  margin-left: -38px;
-  border-radius: 999px;
-  background-color: rgba(255, 255, 255, .55);
-  box-shadow: 0 4px 10px rgba(84, 61, 105, .22);
-}
+.game-bear-with-rabbit { left: 34%; width: 176px; height: 264px; margin-left: -88px; }
+.game-bear-figure { position: absolute; inset: 0; }
+.game-bear-figure::before { left: 20%; right: 16%; bottom: 12%; height: 7%; }
+.game-bear-figure img { position: absolute; inset: 0; width: 100%; height: 100%; }
 
 .game-rabbit-wrap {
   position: absolute;
@@ -432,10 +431,7 @@ body {
 
 .game-rabbit-disabled { opacity: .42; filter: grayscale(.7); }
 
-.game-scene-rug { position: absolute; left: 10px; bottom: -30px; width: 150px; height: 150px; }
-.game-scene-shelf { position: absolute; left: 6px; top: 135px; width: 105px; height: 105px; }
 .game-scene-tree { position: absolute; left: -10px; bottom: 20px; width: 150px; height: 150px; }
-.game-scene-flowers { position: absolute; left: 18px; bottom: 0; width: 105px; height: 105px; }
 .game-scene-swing { position: absolute; right: 3px; top: 58px; width: 138px; height: 138px; }
 
 .game-item-icon {
@@ -460,11 +456,6 @@ body {
   filter: drop-shadow(0 5px 6px rgba(84, 61, 105, .22));
 }
 
-.game-generic-character.game-generic-hat { left: 49%; top: 20px; margin-left: -36px; }
-.game-generic-character.game-generic-face { left: 49%; top: 96px; margin-left: -36px; }
-.game-generic-character.game-generic-back { right: 8px; top: 152px; }
-.game-generic-character.game-generic-outfit { right: 10px; bottom: 76px; }
-
 .game-generic-room.game-generic-rug { left: 18px; bottom: 18px; }
 .game-generic-room.game-generic-shelf { left: 18px; top: 145px; }
 .game-generic-room.game-generic-lamp { right: 18px; top: 74px; }
@@ -475,8 +466,8 @@ body {
 
 @media (max-width: 380px) {
   .game-world-scene { min-height: 340px; }
-  .game-bear-wrap { width: 174px; height: 261px; }
-  .game-bear-with-rabbit { left: 33%; width: 160px; height: 240px; }
+  .game-bear-wrap { width: 174px; height: 261px; margin-left: -87px; }
+  .game-bear-with-rabbit { left: 33%; width: 160px; height: 240px; margin-left: -80px; }
   .game-rabbit-wrap { right: 4px; width: 90px; height: 90px; }
   .game-rabbit-focus { right: 2px; width: 124px; height: 124px; }
 }

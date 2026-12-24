@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { motion, type PanInfo } from 'framer-motion';
+import BearFigure from '@/components/BearFigure';
 import Navbar from '@/components/Navbar';
 import {
   READING_WORLDS,
@@ -20,6 +21,7 @@ import {
   getRabbitItems,
   getWorldItems,
 } from '@/lib/gameCatalog';
+import { COZY_ROOM_SPOTS, type RoomSpot } from '@/lib/roomSpots';
 import { useBookStore } from '@/store/useBookStore';
 import {
   DEFAULT_ITEM_TRANSFORM,
@@ -33,16 +35,13 @@ type WorldView = 'world' | 'rabbit';
 type ItemFilter = 'owned' | 'shop';
 
 interface SpriteDefinition {
-  sheet: 'bear' | 'item' | 'rabbit' | 'rabbit-extra' | 'world';
+  sheet: 'item' | 'rabbit' | 'rabbit-extra' | 'world';
   position: string;
   backgroundImage?: string;
   backgroundSize?: string;
 }
 
 const BASE_SPRITES: Record<string, SpriteDefinition> = {
-  'outfit-basic': { sheet: 'bear', position: '0% 50%' },
-  'outfit-wizard': { sheet: 'bear', position: '50% 50%' },
-  'outfit-space': { sheet: 'bear', position: '100% 50%' },
   crown: { sheet: 'item', position: '0% 0%' },
   glasses: { sheet: 'item', position: '33.333% 0%' },
   backpack: { sheet: 'item', position: '100% 0%' },
@@ -67,25 +66,13 @@ const BASE_SPRITES: Record<string, SpriteDefinition> = {
 };
 
 const SPECIAL_SCENE_ITEM_CLASSES: Record<string, string> = {
-  'room-rug': 'game-scene-rug',
-  'room-shelf': 'game-scene-shelf',
   'yard-tree': 'game-scene-tree',
-  'yard-flowers': 'game-scene-flowers',
   'yard-swing': 'game-scene-swing',
   'yard-swing-reward': 'game-scene-swing',
-  'backpack-mint': 'game-bear-backpack',
-  'hat-crown': 'game-bear-crown',
-  'face-glasses': 'game-bear-glasses',
 };
 
-/** 모자·안경·가방처럼 곰돌이 몸에 붙는 장식은 곰돌이 그림 안에 그려서 곰돌이를 따라다니게 해요. */
-function isBearLayerItem(item: GameItem) {
-  return item.area === 'character' && item.slot !== 'outfit';
-}
-
 // 기본 자리가 장면 오른쪽인 칸입니다. 같은 칸 아이템이 겹치지 않게 왼쪽으로 비켜 놓습니다.
-const RIGHT_SIDE_SLOTS = new Set(['lamp', 'swing', 'back', 'outfit']);
-const CENTER_SLOTS = new Set(['hat', 'face']);
+const RIGHT_SIDE_SLOTS = new Set(['lamp', 'swing']);
 const DEFAULT_SPREAD_STEP = 0.16;
 
 /** 받침에 맞춰 '을/를', '으로/로'를 붙여요. 아이가 읽는 문장이라 '을(를)'보다 자연스럽게 보여줘요. */
@@ -109,7 +96,6 @@ function isBearOutfitItem(item: GameItem) {
 function getSceneItemClassName(item: GameItem) {
   const special = SPECIAL_SCENE_ITEM_CLASSES[item.id];
   if (special) return special;
-  if (isBearLayerItem(item)) return `game-bear-generic game-bear-generic-${item.slot}`;
   return `game-generic-item game-generic-${item.area} game-generic-${item.slot}`;
 }
 
@@ -123,15 +109,10 @@ function buildDefaultTransforms(items: GameItem[]) {
       groupCounts[groupKey] = index + 1;
       if (index === 0) return [item.id, DEFAULT_ITEM_TRANSFORM];
 
-      let direction = RIGHT_SIDE_SLOTS.has(item.slot) ? -1 : 1;
-      let distance = index;
-      if (CENTER_SLOTS.has(item.slot)) {
-        direction = index % 2 === 1 ? 1 : -1;
-        distance = Math.ceil(index / 2);
-      }
+      const direction = RIGHT_SIDE_SLOTS.has(item.slot) ? -1 : 1;
       return [
         item.id,
-        { ...DEFAULT_ITEM_TRANSFORM, x: direction * distance * DEFAULT_SPREAD_STEP },
+        { ...DEFAULT_ITEM_TRANSFORM, x: direction * index * DEFAULT_SPREAD_STEP },
       ];
     })
   ) as Record<string, ItemTransform>;
@@ -192,6 +173,7 @@ interface SceneSize {
 interface AdjustableSpriteProps {
   itemId: string;
   art?: string;
+  spot?: RoomSpot;
   className: string;
   editMode: boolean;
   selected: boolean;
@@ -226,6 +208,7 @@ function Sprite({ art, className = '', label }: SpriteProps) {
 function AdjustableSprite({
   itemId,
   art,
+  spot,
   className,
   editMode,
   selected,
@@ -266,9 +249,20 @@ function AdjustableSprite({
         x: transform.x * sceneSize.width,
         y: transform.y * sceneSize.height,
         scale: transform.scale,
+        ...(spot && {
+          left: `${spot.left}%`,
+          top: `${spot.top}%`,
+          width: `${spot.width}%`,
+          zIndex: spot.depth,
+        }),
       }}
     >
-      <Sprite art={art} label={label} className="game-adjustable-sprite" />
+      {spot ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={spot.src} alt={label} draggable={false} className="game-room-image" />
+      ) : (
+        <Sprite art={art} label={label} className="game-adjustable-sprite" />
+      )}
     </motion.button>
   );
 }
@@ -357,14 +351,6 @@ export default function WorldPage() {
   const proseCount = books.filter((book) => book.status === 'read' && book.isProse).length;
   const englishCount = books.filter((book) => book.status === 'read' && book.isEnglish).length;
 
-  // 입은 옷은 어느 세계에서든 똑같이 보여요.
-  const outfit = GAME_ITEMS.find(
-    (item) =>
-      isBearOutfitItem(item) &&
-      equippedBearItems.includes(item.id) &&
-      ownedItemIds.includes(item.id)
-  ) ?? GAME_ITEMS[0];
-  const bearBodyArt = outfit.art ?? 'outfit-basic';
   const unseenItems = unseenItemIds
     .map((itemId) => getGameItem(itemId))
     .filter((item): item is GameItem => Boolean(item));
@@ -397,19 +383,19 @@ export default function WorldPage() {
     ownedItemIds.includes(item.id)
   ).length;
 
-  // 곰돌이가 몸에 거는 장식(모자·안경·가방)은 어느 세계에서든 보이고,
+  // 곰돌이가 입은 것은 어느 세계에서든 보이고,
   // 방·마당 장식은 그 아이템이 속한 세계에서만 보여요.
-  const equippedWorldItems = GAME_ITEMS.filter(
-    (item) =>
-      item.area !== 'rabbit' &&
-      !isBearOutfitItem(item) &&
-      equippedBearItems.includes(item.id) &&
-      ownedItemIds.includes(item.id) &&
-      (item.area === 'character' || item.worldId === selectedWorld.id)
+  const equippedItems = GAME_ITEMS.filter(
+    (item) => equippedBearItems.includes(item.id) && ownedItemIds.includes(item.id)
   );
-  const bearLayerItems = equippedWorldItems.filter(isBearLayerItem);
-  const sceneWorldItems = equippedWorldItems.filter((item) => !isBearLayerItem(item));
-  const defaultTransforms = buildDefaultTransforms(equippedWorldItems);
+  const wornItems = equippedItems.filter((item) => item.area === 'character');
+  const sceneWorldItems = equippedItems.filter(
+    (item) => (item.area === 'room' || item.area === 'yard') && item.worldId === selectedWorld.id
+  );
+  const defaultTransforms = buildDefaultTransforms(
+    // 자리가 정해진 가구는 비켜 놓을 필요가 없어요.
+    sceneWorldItems.filter((item) => !COZY_ROOM_SPOTS[item.id])
+  );
 
   const getDefaultTransform = (itemId: string) =>
     defaultTransforms[itemId] ?? DEFAULT_ITEM_TRANSFORM;
@@ -506,11 +492,17 @@ export default function WorldPage() {
     setMessage(isEquipped ? `${withObjectParticle(item.name)} 벗었어요.` : `${withObjectParticle(item.name)} 사용했어요!`);
   };
 
-  const renderAdjustableSprite = (itemId: string, art: string | undefined, className: string) => (
+  const renderAdjustableSprite = (
+    itemId: string,
+    art: string | undefined,
+    className: string,
+    spot?: RoomSpot
+  ) => (
     <AdjustableSprite
       key={itemId}
       itemId={itemId}
       art={art}
+      spot={spot}
       className={className}
       editMode={layoutEditMode}
       selected={selectedLayoutItemId === itemId}
@@ -522,8 +514,12 @@ export default function WorldPage() {
     />
   );
 
-  const renderWorldItem = (item: GameItem) =>
-    renderAdjustableSprite(item.id, item.art ?? item.iconArt, getSceneItemClassName(item));
+  const renderWorldItem = (item: GameItem) => {
+    const spot = COZY_ROOM_SPOTS[item.id];
+    return spot
+      ? renderAdjustableSprite(item.id, undefined, `game-room-item game-room-shadow-${spot.shadow}`, spot)
+      : renderAdjustableSprite(item.id, item.art ?? item.iconArt, getSceneItemClassName(item));
+  };
 
   return (
     <div className="min-h-screen pb-28">
@@ -711,22 +707,12 @@ export default function WorldPage() {
           {view === 'world' && sceneWorldItems.map(renderWorldItem)}
 
           <motion.div
-            // 배치 편집 중에는 곰돌이를 멈춰서 머리 위 장식을 정확히 잡을 수 있게 해요.
+            // 배치 편집 중에는 곰돌이를 멈춰서 가구를 편하게 옮길 수 있게 해요.
             animate={layoutEditMode ? { y: 0 } : { y: [0, -4, 0] }}
             transition={layoutEditMode ? { duration: 0.2 } : { duration: 3, repeat: Infinity, ease: 'easeInOut' }}
             className={`game-bear-wrap ${view === 'rabbit' ? 'game-bear-with-rabbit' : ''}`}
           >
-            {view === 'world' && bearLayerItems
-              .filter((item) => item.slot === 'back')
-              .map(renderWorldItem)}
-            <Sprite art={bearBodyArt} className="game-bear" label={outfit.name} />
-            {!outfit.art && (
-              // 아직 전신 그림이 없는 옷은 곰돌이 가슴에 옷 배지로 보여줘요.
-              <Sprite art={outfit.iconArt} className="game-bear-outfit-badge" label={`${outfit.name} 착용 중`} />
-            )}
-            {view === 'world' && bearLayerItems
-              .filter((item) => item.slot !== 'back')
-              .map(renderWorldItem)}
+            <BearFigure items={wornItems} />
           </motion.div>
 
           {view === 'rabbit' && (
