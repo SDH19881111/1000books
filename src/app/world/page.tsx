@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { motion, type PanInfo } from 'framer-motion';
+import { MotionConfig, motion, type PanInfo } from 'framer-motion';
 import BearFigure from '@/components/BearFigure';
 import Navbar from '@/components/Navbar';
 import RabbitFigure from '@/components/RabbitFigure';
+import SceneFriend from '@/components/SceneFriend';
 import {
   READING_WORLDS,
   SHOP_BOOK_STAR_BUDGET,
@@ -25,6 +26,15 @@ import {
 } from '@/lib/gameCatalog';
 import { getRabbitIconPath } from '@/lib/rabbitWardrobe';
 import { SCENE_SPOTS, type SceneSpot } from '@/lib/sceneSpots';
+import {
+  ITEM_REACTIONS,
+  MOTIONS,
+  getBearTap,
+  getRabbitTap,
+  type BearMood,
+  type RabbitMood,
+  type ReactionMotion,
+} from '@/lib/worldReactions';
 import { useBookStore } from '@/store/useBookStore';
 import {
   DEFAULT_ITEM_TRANSFORM,
@@ -64,6 +74,20 @@ function withDirectionParticle(word: string) {
   return `${word}${jong === 0 || jong === 8 ? '로' : '으로'}`;
 }
 
+/** 지금 장면에서 일어나는 반응이에요. who는 'bear', 'rabbit' 또는 아이템 id입니다. */
+interface SceneReaction {
+  id: number;
+  who: string;
+  motion: ReactionMotion;
+  say: string;
+  fx: string;
+  bearMood?: BearMood;
+  rabbitMood?: RabbitMood;
+  carrot?: boolean;
+}
+
+const REACTION_MS = 2800;
+
 interface SceneSize {
   width: number;
   height: number;
@@ -77,6 +101,9 @@ interface AdjustableSpriteProps {
   sceneRef: RefObject<HTMLElement | null>;
   sceneSize: SceneSize;
   transform: ItemTransform;
+  reaction: SceneReaction | null;
+  lit: boolean;
+  onReact: (itemId: string) => void;
   onSelect: (itemId: string) => void;
   onTransformChange: (itemId: string, transform: ItemTransform) => void;
 }
@@ -89,6 +116,9 @@ function AdjustableSprite({
   sceneRef,
   sceneSize,
   transform,
+  reaction,
+  lit,
+  onReact,
   onSelect,
   onTransformChange,
 }: AdjustableSpriteProps) {
@@ -108,14 +138,13 @@ function AdjustableSprite({
     <motion.button
       type="button"
       data-layout-item={itemId}
-      aria-label={`${label} 위치 조정`}
+      aria-label={editMode ? `${label} 위치 조정` : `${label} 눌러 보기`}
       aria-pressed={editMode ? selected : undefined}
-      disabled={!editMode}
       drag={editMode}
       dragConstraints={sceneRef}
       dragElastic={0}
       dragMomentum={false}
-      onClick={() => onSelect(itemId)}
+      onClick={() => (editMode ? onSelect(itemId) : onReact(itemId))}
       onDragStart={() => onSelect(itemId)}
       onDragEnd={handleDragEnd}
       className={`game-editable-item game-room-item game-room-shadow-${spot.shadow} ${selected ? 'game-editable-selected' : ''}`}
@@ -129,8 +158,14 @@ function AdjustableSprite({
         zIndex: spot.depth,
       }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={spot.src} alt={label} draggable={false} className="game-room-image" />
+      <motion.span
+        key={reaction?.id ?? 0}
+        animate={reaction ? MOTIONS[reaction.motion] : undefined}
+        className={`game-item-motion ${lit ? 'game-item-lit' : ''} ${reaction?.motion === 'glow' ? 'game-item-glow' : ''} ${reaction?.motion === 'swing' ? 'game-item-hanging' : ''}`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={spot.src} alt={label} draggable={false} className="game-room-image" />
+      </motion.span>
     </motion.button>
   );
 }
@@ -177,6 +212,10 @@ export default function WorldPage() {
   const [selectedLayoutItemId, setSelectedLayoutItemId] = useState<string | null>(null);
   const [sceneSize, setSceneSize] = useState<SceneSize>({ width: 1, height: 1 });
   const sceneRef = useRef<HTMLElement>(null);
+  const [reaction, setReaction] = useState<SceneReaction | null>(null);
+  const [litItemIds, setLitItemIds] = useState<string[]>([]);
+  const [blinking, setBlinking] = useState(false);
+  const reactionCount = useRef(0);
 
   const bookStars = useGameStore((state) => state.bookStars);
   const bookStarDebt = useGameStore((state) => state.bookStarDebt);
@@ -196,6 +235,25 @@ export default function WorldPage() {
   useEffect(() => {
     setMessage(`책 한 권을 읽으면 ${bookStarsPerBook}책별을 얻어요!`);
   }, [bookStarsPerBook]);
+
+  useEffect(() => {
+    if (!reaction) return;
+    const timer = setTimeout(() => setReaction(null), REACTION_MS);
+    return () => clearTimeout(timer);
+  }, [reaction]);
+
+  // 가만히 있을 때도 가끔 눈을 깜빡여요.
+  useEffect(() => {
+    let closeTimer: ReturnType<typeof setTimeout>;
+    const timer = setInterval(() => {
+      setBlinking(true);
+      closeTimer = setTimeout(() => setBlinking(false), 170);
+    }, 4200);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(closeTimer);
+    };
+  }, []);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -253,7 +311,64 @@ export default function WorldPage() {
   const getSavedTransform = (itemId: string) =>
     itemTransforms[itemId] ?? DEFAULT_ITEM_TRANSFORM;
 
+  const react = (next: Omit<SceneReaction, 'id'>) => {
+    reactionCount.current += 1;
+    setReaction({ ...next, id: reactionCount.current });
+  };
+  const tapBear = () => {
+    const { say, mood, fx } = getBearTap(reactionCount.current);
+    react({ who: 'bear', motion: 'hop', say, fx, bearMood: mood });
+  };
+  const strokeBear = () =>
+    react({ who: 'bear', motion: 'squash', say: '쓰담쓰담, 기분 좋아~', fx: '💗', bearMood: 'love' });
+  const tapRabbit = () => {
+    const { say, mood, fx } = getRabbitTap(reactionCount.current);
+    react({ who: 'rabbit', motion: 'hop', say, fx, rabbitMood: mood });
+  };
+  const strokeRabbit = () =>
+    react({ who: 'rabbit', motion: 'squash', say: '귀 쓰다듬어 주는 거 좋아!', fx: '💗', rabbitMood: 'blink' });
+  const feedRabbit = () =>
+    react({ who: 'rabbit', motion: 'squash', say: '냠냠! 당근 최고!', fx: '🧡', rabbitMood: 'munch', bearMood: 'happy', carrot: true });
+  const reactItem = (itemId: string) => {
+    const item = getGameItem(itemId);
+    const itemReaction = ITEM_REACTIONS[itemId];
+    if (!item || !itemReaction) return;
+    if (itemReaction.motion === 'light') {
+      const turnOn = !litItemIds.includes(itemId);
+      setLitItemIds((ids) => (turnOn ? [...ids, itemId] : ids.filter((id) => id !== itemId)));
+      react({
+        who: itemId,
+        motion: 'light',
+        say: turnOn ? '반짝! 환하게 켜졌어요.' : '쉿, 불을 껐어요.',
+        fx: turnOn ? itemReaction.fx : '',
+      });
+      return;
+    }
+    // 동물 친구가 인사하면 곰돌이도 함께 웃어요.
+    react({ who: itemId, ...itemReaction, bearMood: itemReaction.motion === 'friend' ? 'happy' : undefined });
+  };
+  const sceneBearMood = reaction?.bearMood ?? (blinking ? 'blink' : undefined);
+  const sceneRabbitMood = reaction?.rabbitMood ?? (blinking ? 'blink' : undefined);
+
+  /** 말풍선과 떠오르는 그림이 나올 자리(장면 안의 %)입니다. */
+  const getReactionAnchor = (who: string) => {
+    if (who === 'rabbit') return { x: 76, top: 48 };
+    if (who === 'bear') {
+      if (view === 'bear') return { x: 50, top: 22 };
+      return view === 'rabbit' ? { x: 32, top: 38 } : { x: 57, top: 38 };
+    }
+    const spot = SCENE_SPOTS[who];
+    if (!spot) return { x: 50, top: 40 };
+    const transform = getSavedTransform(who);
+    return {
+      x: spot.left + spot.width / 2 + transform.x * 100,
+      top: spot.top + transform.y * 100,
+    };
+  };
+  const reactionAnchor = reaction ? getReactionAnchor(reaction.who) : null;
+
   const handleViewChange = (nextView: DecorTab) => {
+    setReaction(null);
     setView(nextView);
     setLayoutEditMode(false);
     setSelectedLayoutItemId(null);
@@ -357,6 +472,9 @@ export default function WorldPage() {
         sceneRef={sceneRef}
         sceneSize={sceneSize}
         transform={getSavedTransform(item.id)}
+        reaction={reaction?.who === item.id ? reaction : null}
+        lit={litItemIds.includes(item.id)}
+        onReact={reactItem}
         onSelect={setSelectedLayoutItemId}
         onTransformChange={setItemTransform}
       />
@@ -466,6 +584,8 @@ export default function WorldPage() {
           </>
         )}
 
+        {/* 기기에서 "동작 줄이기"를 켜면 움직임을 줄여요. */}
+        <MotionConfig reducedMotion="user">
         <section
           ref={sceneRef}
           aria-label={view === 'rabbit' ? '곰돌이와 토끼 친구' : view === 'bear' ? '곰돌이 옷 입히기' : `${selectedWorld.name} 배경`}
@@ -485,7 +605,17 @@ export default function WorldPage() {
             transition={layoutEditMode ? { duration: 0.2 } : { duration: 3, repeat: Infinity, ease: 'easeInOut' }}
             className={`game-bear-wrap ${view === 'rabbit' ? 'game-bear-with-rabbit' : view === 'bear' ? 'game-bear-closeup' : ''}`}
           >
-            <BearFigure items={wornItems} />
+            <SceneFriend
+              name="곰돌이"
+              hitClassName="game-bear-hit"
+              motionName={reaction?.who === 'bear' ? reaction.motion : reaction?.bearMood ? 'hop' : undefined}
+              reactionKey={reaction?.bearMood ? reaction.id : 0}
+              disabled={layoutEditMode}
+              onTap={tapBear}
+              onStroke={strokeBear}
+            >
+              <BearFigure items={wornItems} mood={sceneBearMood} />
+            </SceneFriend>
           </motion.div>
 
           {view === 'rabbit' && (
@@ -494,13 +624,89 @@ export default function WorldPage() {
               transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
               className="game-rabbit-wrap game-rabbit-focus"
             >
-              <RabbitFigure items={wornRabbitItems} locked={!rabbitAdopted} />
+              <SceneFriend
+                name="토끼"
+                hitClassName="game-rabbit-hit"
+                motionName={reaction?.who === 'rabbit' ? reaction.motion : undefined}
+                reactionKey={reaction?.who === 'rabbit' ? reaction.id : 0}
+                disabled={!rabbitAdopted}
+                onTap={tapRabbit}
+                onStroke={strokeRabbit}
+              >
+                <RabbitFigure items={wornRabbitItems} locked={!rabbitAdopted} mood={sceneRabbitMood} />
+              </SceneFriend>
               {!rabbitAdopted && (
                 <div className="game-rabbit-locked"><strong>{readCount < 100 ? '🔒 100권' : '♥ 5'}</strong></div>
               )}
             </motion.div>
           )}
+
+          {reaction && reactionAnchor && (
+            <div key={reaction.id} className="game-reaction">
+              {reaction.carrot && (
+                <motion.div
+                  aria-hidden
+                  initial={{ left: '40%', top: '96%', rotate: -40, scale: 1 }}
+                  animate={{ left: '71%', top: '66%', rotate: 0, scale: [1, 1, 0.2], opacity: [1, 1, 0] }}
+                  transition={{ duration: 0.8 }}
+                  className="game-reaction-carrot"
+                >
+                  🥕
+                </motion.div>
+              )}
+              {reaction.fx && [-13, -5, 4, 12].map((offset, index) => (
+                <motion.span
+                  key={offset}
+                  aria-hidden
+                  initial={{ opacity: 0, y: 0, scale: 0.6 }}
+                  animate={{ opacity: [0, 1, 0], y: -58 - index * 9, scale: 1 }}
+                  transition={{ duration: 1.5, delay: 0.1 + index * 0.12 }}
+                  className="game-reaction-fx"
+                  style={{ left: `${reactionAnchor.x + offset}%`, top: `${reactionAnchor.top + 8}%` }}
+                >
+                  {reaction.fx}
+                </motion.span>
+              ))}
+              <motion.p
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.18 }}
+                className="game-reaction-bubble"
+                // 장면 밖으로 나가지 않게, 위쪽 장식은 말풍선을 맨 위에 붙여요.
+                style={{
+                  left: `${Math.min(Math.max(reactionAnchor.x - 32, 2), 34)}%`,
+                  bottom: `${100 - Math.max(reactionAnchor.top - 2, 17)}%`,
+                }}
+              >
+                <span>{reaction.say}</span>
+              </motion.p>
+            </div>
+          )}
         </section>
+        </MotionConfig>
+
+        <p className="sr-only" role="status">{reaction?.say}</p>
+
+        {!layoutEditMode && (
+          <section aria-label="함께 놀기" className="flex flex-wrap items-center justify-center gap-2">
+            {view === 'room' ? (
+              <p className="rounded-full bg-white/80 px-4 py-2 text-[11px] font-bold text-purple-500">👆 장식과 동물 친구를 눌러 보세요!</p>
+            ) : (
+              <>
+                {view === 'rabbit' && rabbitAdopted && (
+                  <>
+                    <button type="button" onClick={feedRabbit} className="game-play-button">🥕 당근 주기</button>
+                    <button type="button" onClick={strokeRabbit} className="game-play-button">🤚 토끼 쓰다듬기</button>
+                  </>
+                )}
+                {view === 'bear' && (
+                  <button type="button" onClick={tapBear} className="game-play-button">👋 인사하기</button>
+                )}
+                <button type="button" onClick={strokeBear} className="game-play-button">🤚 곰돌이 쓰다듬기</button>
+              </>
+            )}
+          </section>
+        )}
 
         {/* 옮길 수 있는 것은 방 장식뿐이라 방 탭에서만 배치 편집을 보여 줘요. */}
         {view === 'room' && (

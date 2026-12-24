@@ -193,10 +193,6 @@ body {
   padding: 0;
 }
 
-.game-editable-item:disabled {
-  pointer-events: none;
-}
-
 .game-world-editing .game-editable-item {
   cursor: grab;
   touch-action: none;
@@ -328,3 +324,56 @@ body {
   flex: 0 0 auto;
   object-fit: contain;
 }
+
+/* 누르면 반응하는 장면 */
+.game-bear-wrap, .game-rabbit-wrap { pointer-events: none; }
+.game-reaction-body { position: absolute; inset: 0; transform-origin: 50% 88%; }
+.game-friend-hit {
+  position: absolute;
+  z-index: 20;
+  border: 0;
+  border-radius: 40%;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  /* 옆으로 문지르면 쓰다듬기, 위아래로 밀면 화면 넘기기예요. */
+  touch-action: pan-y;
+}
+.game-friend-hit:disabled { pointer-events: none; }
+.game-bear-hit { left: 22%; right: 20%; top: 18%; bottom: 12%; }
+.game-rabbit-hit { left: 18%; right: 14%; top: 30%; bottom: 5%; }
+
+.game-item-motion { position: relative; display: block; transform-origin: 50% 90%; transition: filter .3s ease; }
+.game-item-hanging { transform-origin: 50% 0; }
+.game-item-lit { filter: brightness(1.18) drop-shadow(0 0 10px rgba(255, 214, 102, .95)) drop-shadow(0 0 24px rgba(255, 196, 61, .75)); }
+.game-item-glow { filter: brightness(1.15) drop-shadow(0 0 14px rgba(255, 224, 130, .9)); }
+
+.game-reaction { position: absolute; inset: 0; z-index: 50; pointer-events: none; }
+.game-reaction-fx { position: absolute; font-size: 20px; line-height: 1; }
+.game-reaction-carrot { position: absolute; font-size: 38px; line-height: 1; }
+.game-reaction-bubble { position: absolute; display: flex; width: 64%; justify-content: center; }
+.game-reaction-bubble span {
+  border: 2px solid #e9d5ff;
+  border-radius: 18px;
+  background: #fff;
+  color: #5b3a78;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.35;
+  padding: 7px 13px;
+  text-align: center;
+  word-break: keep-all;
+  box-shadow: 0 6px 16px rgba(82, 60, 103, .18);
+}
+
+.game-play-button {
+  min-height: 44px;
+  border-radius: 999px;
+  background: #fff;
+  color: #7e22ce;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 8px 16px;
+  box-shadow: 0 4px 14px rgba(124, 88, 157, .16);
+}
+.game-play-button:active { transform: scale(.95); }
